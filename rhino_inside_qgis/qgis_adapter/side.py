@@ -11,6 +11,8 @@ from qgis.PyQt.QtCore import QByteArray
 
 from . import draw_order, file_styles, view3d
 from .quiet import quiet_map
+from . import compact as qcompact
+from ..core import compact
 from ..core import linkstore, payload
 from ..core.hashing import geometry_hash
 from ..core.model import Issue, ObjectRecord, OperationKind, OpResult, Severity
@@ -61,13 +63,14 @@ def _hide_system_fields(layer):
     config.update(layer.fields())
     columns = config.columns()
     for column in columns:
-        if column.name.startswith("rq_"):
+        if column.name.startswith("rq_") and column.name != compact.FIELD:
             column.hidden = True
     config.setColumns(columns)
     layer.setAttributeTableConfig(config)
     for index, field in enumerate(layer.fields()):
-        if field.name().startswith("rq_"):
+        if field.name().startswith("rq_") and field.name() != compact.FIELD:
             layer.setEditorWidgetSetup(index, QgsEditorWidgetSetup("Hidden", {}))
+    qcompact.show_field(layer)
 
 
 class ApplyError(Exception):
@@ -191,6 +194,10 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         for info in siblings:
             if info.family == family:
                 return info.table
+        if not siblings:
+            shared = compact.tables(self.info.values()).get(family)
+            if shared and compact.takes(self.settings, rhino_path):
+                return shared
         if not siblings and not (self.settings.all_layers and rhino_path):
             return None
         taken = {t.lower() for t in self.info} | adoption.existing_names(self.path)
@@ -293,8 +300,13 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
             feature.setAttribute(index, value)
         feature["rq_uuid"] = uuid
         feature["rq_origin"] = "rhino"
-        for name, value in self._geometry_fields(record, raw).items():
+        if self.info[table].rhino_path == compact.ANY:
+            feature[compact.FIELD] = record.layer_path
+        fields = self._geometry_fields(record, raw)
+        for name, value in fields.items():
             feature[name] = value
+        if record.payload and record.geometry is not None:
+            self._remember_shape(feature.geometry(), record.geometry, json.loads(fields["rq_meta"])["proxy"])
         if not layer.addFeature(feature):
             raise ApplyError("E_ADD_FEATURE", f"Could not add a feature to '{table}'.")
         self._where[uuid] = (table, feature.id())
@@ -394,6 +406,14 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         self._by_ref.update({f"{table}:{fid}": u for u, (table, fid) in result.items()})
         return result
 
+    def _path_of(self, table, feature) -> str:
+        """The Rhino layer of a feature: the linked layer's, or in a compact one its own."""
+        path = self.info[table].rhino_path
+        if path != compact.ANY:
+            return path
+        value = feature[compact.FIELD]
+        return compact.ADDED if is_null(value) or not str(value).strip() else str(value)
+
     def _record(self, uuid, table, feature, items=None):
         info = self.info[table]
         attributes = self._attributes_of(table, feature, items)
@@ -402,13 +422,13 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
             return self._native_record(uuid, table, feature, attributes, *stored)
         try:
             shape, shape_hash = self._display_shape(feature.geometry())
-            return ObjectRecord(uuid, shape.family, info.rhino_path, str(feature.id()), attributes=attributes,
-                                geom_hash=shape_hash, geometry=shape)
+            return ObjectRecord(uuid, shape.family, self._path_of(table, feature), str(feature.id()),
+                                attributes=attributes, geom_hash=shape_hash, geometry=shape)
         except qgeometry.Unsupported as error:
             self._issues.append(_problem(uuid, "W_QGIS_GEOMETRY", f"{table}, feature {feature.id()}: {error}.",
                                          Severity.WARNING))
             marker = f"{UNSUPPORTED}:{bytes(feature.geometry().asWkb()).hex()}"
-            return ObjectRecord(uuid, UNSUPPORTED, info.rhino_path, str(feature.id()),
+            return ObjectRecord(uuid, UNSUPPORTED, self._path_of(table, feature), str(feature.id()),
                                 attributes=attributes, geom_hash=marker)
 
     def _native_record(self, uuid, table, feature, attributes, meta, blob):
@@ -425,8 +445,14 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
                 "The QGIS shape change is not sent and will be restored by the next push or pull.",
                 Severity.WARNING, "Edit the shape in Rhino."))
         family = shape.family if shape else self.info[table].family
-        return ObjectRecord(uuid, family, self.info[table].rhino_path, str(feature.id()), payload=blob,
+        return ObjectRecord(uuid, family, self._path_of(table, feature), str(feature.id()), payload=blob,
                             attributes=attributes, geom_hash=meta["hash"], geometry=shape)
+
+    def _remember_shape(self, geometry, shape, shape_hash) -> None:
+        """What the display shape just written reads back as: reading it again, with its
+        thousands of faces, was a large part of a first link."""
+        key = (hashlib.sha256(bytes(geometry.asWkb())).digest(), self.settings.tolerance)
+        self._shapes[key] = (shape, shape_hash)
 
     def _display_shape(self, geometry):
         key = (hashlib.sha256(bytes(geometry.asWkb())).digest(), self.settings.tolerance)
@@ -474,7 +500,41 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         return records
 
     def _rhino_paths(self):
-        return {info.rhino_path for info in self.info.values()}
+        return compact.real_paths(self.settings, self.info.values())
+
+    # -- compact links -----------------------------------------------------------
+    def follow_layer_names(self, paths) -> None:
+        """``paths``: {identity: Rhino layer path}. Objects moved to another layer in
+        Rhino get that name on their compact feature."""
+        wanted = {}
+        for uuid, path in paths.items():
+            where = self._where.get(uuid)
+            if where and self.info.get(where[0]) and self.info[where[0]].rhino_path == compact.ANY:
+                wanted.setdefault(where[0], {})[where[1]] = path
+        used = {}
+        for table, by_id in wanted.items():
+            layer = self._layer(table)
+            index = layer.fields().indexOf(compact.FIELD)
+            for fid, stored in qcompact.names_of(layer, by_id).items():
+                if stored != by_id[fid]:
+                    self._editable(table, used).changeAttributeValue(fid, index, by_id[fid])
+        for layer in used.values():
+            layer.endEditCommand()
+
+    def colour_compact(self, colours) -> None:
+        """``colours()`` gives {Rhino layer path: "r,g,b"}."""
+        tables = compact.tables(self.info.values()).values()
+        if not tables:
+            return
+        try:
+            found = colours()
+            changed = [t for t in tables if qcompact.colour(self._layer(t), found)]
+            if changed:
+                for table in changed:
+                    self._order_features(table)
+                self.store_styles()
+        except Exception:  # a display matter must never break the link
+            log.warning("The compact layers were not coloured", exc_info=True)
 
     def _open_texts(self):
         """Layer and document text. Links made before it existed get the table now."""

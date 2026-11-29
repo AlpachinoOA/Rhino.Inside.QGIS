@@ -211,13 +211,16 @@ class Controller:
             log.exception("Coordinate system search failed")
             return []
 
-    def quick_link(self, path, crs, origin, layers, drawing_layers=False, go_live=False, auto_save=True) -> bool:
+    def quick_link(self, path, crs, origin, layers, drawing_layers=False, go_live=False, auto_save=True,
+                   compact=False) -> bool:
         """Creates the link for the model's own layers and brings the model into QGIS."""
         arguments = {}
 
         def check():
             arguments.update(self._links.quick_arguments(path=path, crs=crs, origin=origin, layers=list(layers),
                                                          drawing_layers=drawing_layers))
+            if compact:
+                arguments["compact"] = True
 
         if not self._link_action("New link", check):
             return False

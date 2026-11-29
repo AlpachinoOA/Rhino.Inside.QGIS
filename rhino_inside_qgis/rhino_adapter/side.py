@@ -12,7 +12,7 @@ import Rhino.Geometry as rg
 from System import Array, Guid, String
 from System.Collections.Generic import List
 
-from ..core import payload, texts
+from ..core import compact, payload, texts
 from ..core.geometry import SimpleGeometry
 from ..core.transform import LinkFrame
 from ..core.hashing import CHANGE_TOLERANCE_METRES, geometry_hash
@@ -79,7 +79,7 @@ class ApplyError(Exception):
 
 
 # link settings that change what a record of an object looks like
-SHOWN_BY = ("link_id", "frame", "curves", "curve_accuracy_mm", "proxy_mode", "quality", "tolerance",
+SHOWN_BY = ("compact_paths", "link_id", "frame", "curves", "curve_accuracy_mm", "proxy_mode", "quality", "tolerance",
             "all_layers")
 
 
@@ -175,10 +175,37 @@ class RhinoSide(DocumentEvents):
         for info in linked_layers:
             self.add_layer(info)
 
+    def linked(self, path) -> bool:
+        """Whether this Rhino layer belongs to the link."""
+        if getattr(self.settings, "all_layers", False) or path in self.families:
+            return True
+        return compact.ANY in self.families and compact.takes(self.settings, path)
+
+    def _families_of(self, path) -> set:
+        found = self.families.get(path)
+        if found is None and compact.ANY in self.families and compact.takes(self.settings, path):
+            found = self.families[compact.ANY]
+        return found or set()
+
+    def layer_names(self, uuids=None) -> dict:
+        """{identity: Rhino layer path} of linked objects, as of the last read."""
+        document, groups = self._scan()
+        chosen = groups if uuids is None else [u for u in uuids if u in groups]
+        return {u: self._layer_path(document, groups[u][0][0]) for u in chosen}
+
+    def layer_colours(self) -> dict:
+        document = self.document()
+        found = {}
+        for layer in document.Layers:
+            if not layer.IsDeleted:
+                colour = layer.Color
+                found[str(layer.FullPath)] = f"{colour.R},{colour.G},{colour.B}"
+        return found
+
     def _closed_curves_are_polygons(self, path, tagged_as_ring):
         """On a layer linked only for polygons a closed polyline is a polygon; where lines
         are linked too, only pieces marked as polygon rings are."""
-        families = self.families.get(path, set())
+        families = self._families_of(path)
         return "polygon" in families and (families == {"polygon"} or tagged_as_ring)
 
     def document(self):
@@ -267,8 +294,7 @@ class RhinoSide(DocumentEvents):
             return None
         if text.get(LINK_KEY) == self.settings.link_id and text.get(UUID_KEY):
             return "tag", text[UUID_KEY]
-        if LINK_KEY not in text and (self.settings.all_layers
-                                     or self._layer_path(document, obj) in self.families):
+        if LINK_KEY not in text and self.linked(self._layer_path(document, obj)):
             return "new", str(obj.Id)  # drawn in Rhino on a linked layer
         return None
 
@@ -402,7 +428,7 @@ class RhinoSide(DocumentEvents):
             if found is None:
                 if len(entries) == 1:
                     serial = slots[0][0]
-                    families = None if self.settings.all_layers else frozenset(self.families.get(path, ()))
+                    families = None if self.settings.all_layers else frozenset(self._families_of(path))
                     context = (polygon_layer, families)
                     cached = self._native.get(serial)
                     if (cached is not None and cached[5] == context) or not self._is_editable(
@@ -486,7 +512,7 @@ class RhinoSide(DocumentEvents):
 
     def _block(self, document, geometry, path):
         """(change hash, payload, Proxy, type name, stamp) of one copy of a block."""
-        families = None if self.settings.all_layers else self.families.get(path)
+        families = None if self.settings.all_layers else (self._families_of(path) or None)
         return (native.HASH_PREFIX + self._blocks.hash(document, geometry, native.change_tolerance(document)),
                 self._blocks.serialize(document, geometry),
                 block_proxy(self._blocks, document, geometry, self.settings.frame, self.settings.proxy_mode,
@@ -534,7 +560,10 @@ class RhinoSide(DocumentEvents):
 
     def _text_targets(self):
         """uuid -> target of the layer and document text that is synced."""
-        return {texts.text_uuid(self.settings.link_id, t): t for t in texts.targets(self.families)}
+        paths = {p for p in self.families if p != compact.ANY}
+        if compact.ANY in self.families:
+            paths |= set(self.settings.compact_paths)
+        return {texts.text_uuid(self.settings.link_id, t): t for t in texts.targets(paths)}
 
     def snapshot(self, uuids=None):
         document, groups = self._scan()
@@ -563,7 +592,7 @@ class RhinoSide(DocumentEvents):
             return ""
         if LINK_KEY in text:
             return None
-        if not (self.settings.all_layers or self._layer_path(document, obj) in self.families):
+        if not self.linked(self._layer_path(document, obj)):
             return ""
         found = self._by_id[ref] = self._provisional(obj.Id)
         return found

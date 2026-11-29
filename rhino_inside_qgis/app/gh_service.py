@@ -15,6 +15,7 @@ import time
 import uuid as uuidlib
 from collections import deque
 
+from ..core import compact
 from ..core.hashing import attribute_hashes
 from ..core.model import Operation, OperationKind
 from ..core.reconcile import MASS_DELETE_COUNT
@@ -26,6 +27,11 @@ TABLE_LIMIT = 100_000  # rows of an attribute table
 GRID_LIMIT = 250_000  # points of a terrain grid
 KINDS = ("point", "line", "polygon")
 CYCLE_WRITES, CYCLE_SECONDS = 5, 20.0
+
+
+def _new_in(info) -> str:
+    """The Rhino layer for something added to this linked layer."""
+    return compact.ADDED if info.rhino_path == compact.ANY else info.rhino_path
 
 
 class GhError(ValueError):
@@ -445,7 +451,7 @@ class GhService:
                 if item.get("geometry"):
                     blobs = [base64.b64decode(text) for text in item["geometry"]]
                     shape = self.link.rhino.record_from_payloads(
-                        identity or str(uuidlib.uuid4()), info.rhino_path, blobs, info.family)
+                        identity or str(uuidlib.uuid4()), _new_in(info), blobs, info.family)
                     if shape.geometry is None or shape.geometry.family != info.family:
                         raise GhError(f"Item {slot}: this geometry does not fit the {info.family} layer '{table}'.")
                 if current is None:
@@ -470,7 +476,7 @@ class GhService:
                     base = shape or current
                     values = dict(current.attributes, **wanted)
                     values = {k: v for k, v in values.items() if v is not None}
-                    record = type(base)(**dict(base.__dict__, uuid=fresh, layer_path=info.rhino_path,
+                    record = type(base)(**dict(base.__dict__, uuid=fresh, layer_path=_new_in(info),
                                                attributes=values))
                     operations.append(Operation(OperationKind.DELETE, identity))
                     operations.append(Operation(OperationKind.CREATE, fresh, record))

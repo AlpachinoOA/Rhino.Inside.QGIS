@@ -10,6 +10,7 @@ from contextlib import closing
 from dataclasses import asdict, dataclass, field
 from typing import Mapping, Dict, List, Tuple
 
+from .compact import ANY
 from . import validate
 from .reconcile import Baseline, SideBaseline
 from .schema import Registry
@@ -50,6 +51,7 @@ class LinkSettings:
     curve_accuracy_mm: float = 0.0
     auto_commit: bool = False  # save what a sync writes into QGIS
     draw_by_height: bool = False  # QGIS draws higher things on top (new links switch it on)
+    compact_paths: list = field(default_factory=list)  # Rhino layers of a compact link
     layer_directions: Mapping[str, str] = field(default_factory=dict)  # table -> restricted direction
 
     def __post_init__(self):
@@ -87,6 +89,10 @@ class LinkSettings:
             raise ValueError("invalid migration flag")
         if self.proxy_mode not in PROXY_MODES or self.quality not in QUALITIES:
             raise ValueError("unknown proxy mode or quality")
+        if not isinstance(self.compact_paths, list):
+            raise ValueError("compact_paths must be a list")
+        for path in self.compact_paths:
+            validate.rhino_path(path)
         if self.new_keys not in NEW_KEY_POLICIES:
             raise ValueError("unknown policy for new keys")
 
@@ -104,7 +110,8 @@ class LinkedLayer:
     def __post_init__(self):
         validate.table_name(self.table)
         validate.family(self.family)
-        validate.rhino_path(self.rhino_path)
+        if self.rhino_path != ANY:  # a compact layer: each feature names its own
+            validate.rhino_path(self.rhino_path)
 
 
 @dataclass

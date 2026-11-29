@@ -39,7 +39,7 @@ def qgis_environment():
 
 
 def main(cycles, profile, suite="m1"):
-    gap_suites = {f"g{n}": os.path.join("..", "tests", "e2e", f"g{n}_gui.py") for n in range(1, 30)}
+    gap_suites = {f"g{n}": os.path.join("..", "tests", "e2e", f"g{n}_gui.py") for n in range(1, 40)}
     script = {**gap_suites, "m1": "m1_gui_cycle.py", "m2": "m2_ui.py",
               "m3": os.path.join("..", "tests", "e2e", "m3_gui.py"),
               "m4": os.path.join("..", "tests", "e2e", "m4_gui.py"),

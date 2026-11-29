@@ -147,6 +147,11 @@ class NewLinkDialog(QWizard):
             self.quality.addItem(text, value)
         self.quality.setCurrentIndex(1)
         form.addRow(tr("Display quality:"), self.quality)
+        self.compact = QCheckBox(tr("Compact: one QGIS layer per kind of shape (much faster with many layers)"))
+        self.compact.setObjectName("wizardCompact")
+        self.compact.setToolTip(tr("At most three QGIS layers (points, lines, polygons). Each feature keeps its "
+                                   "Rhino layer name in a column; the legend shows and hides Rhino layers."))
+        form.addRow(self.compact)
         self.new_keys = QComboBox()
         self.new_keys.setObjectName("wizardNewKeys")
         self.new_keys.addItem(tr("Add them automatically"), "add")
@@ -277,4 +282,5 @@ class NewLinkDialog(QWizard):
                 "proxy_mode": self.proxy_mode.currentData(), "quality": self.quality.currentData(),
                 "vertical": self.crs_choice.vertical_crs(), "height_unit": self.crs_choice.height_unit(),
                 "new_keys": self.new_keys.currentData(), "adopt": self.adopted(),
+                "compact": self.compact.isChecked(),
                 "all_layers": self.all_layers.isChecked()}

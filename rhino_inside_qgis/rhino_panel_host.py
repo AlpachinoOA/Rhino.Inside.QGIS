@@ -62,7 +62,7 @@ class PanelHost:
             paths = rhino.selected_layer_paths()
             known = set(shared)
             for info in link.layers:
-                if info.rhino_path not in paths:
+                if info.rhino_path not in paths and info.rhino_path != "*":
                     continue
                 for item in link.state.schema.for_table(info.table):
                     if item.status == "active" and item.direction != "ignore" and not item.key.startswith("@") \

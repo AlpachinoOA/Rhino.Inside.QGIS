@@ -138,7 +138,7 @@ def new_link_from_the_rhino_window():
     profile.enable()
     ok = control().quick_link(path, options["crs"] or "EPSG:32635", options["origin"] if options["crs"] else
                               [500000, 4500000, 0], chosen, go_live=os.environ.get("RQ_LIVE", "1") == "1",
-                              auto_save=True)
+                              auto_save=True, compact=os.environ.get("RQ_COMPACT") == "1")
     profile.disable()
     note(f"quick link returned {ok} after {time.perf_counter() - began:.0f}s")
     text = _io.StringIO()

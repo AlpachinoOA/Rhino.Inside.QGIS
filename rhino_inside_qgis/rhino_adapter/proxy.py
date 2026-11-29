@@ -1,7 +1,9 @@
 """Display shapes for class B objects. Proxies are derived data: lossy by design."""
+import ctypes
 import math
 
 import Rhino.Geometry as rg
+from System.Runtime.InteropServices import GCHandle, GCHandleType
 
 from ..core.geometry import SimpleGeometry
 
@@ -128,23 +130,60 @@ def _mesh_of(geometry, quality):
     return mesh, (centre.X, centre.Y, centre.Z)
 
 
+def _numbers(array, kind, per_item):
+    """The values of a .NET array of plain numbers (or of structs made of them), copied
+    in one step. Reading them one by one crosses into .NET each time."""
+    count = array.Length * per_item
+    if not count:
+        return []
+    handle = GCHandle.Alloc(array, GCHandleType.Pinned)
+    try:
+        return (kind * count).from_address(handle.AddrOfPinnedObject().ToInt64())[:]
+    finally:
+        handle.Free()
+
+
+def _flat(a, b, c, d) -> bool:
+    """Whether the four corners of a quad lie in one plane, near enough."""
+    ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+    vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+    nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if length == 0:
+        return False
+    size = math.dist(a, c) or 1.0
+    height = (d[0] - a[0]) * nx + (d[1] - a[1]) * ny + (d[2] - a[2]) * nz
+    return abs(height) <= length * size * 1e-5
+
+
 def _faces(mesh, frame, offset):
     """One polygon per face; a warped quad becomes two triangles."""
-    vertices = mesh.Vertices
+    # double-precision vertices; the flatness test uses them before the offset is added,
+    # so that it works with small numbers
+    flat = _numbers(mesh.Vertices.ToPoint3dArray(), ctypes.c_double, 3)
+    corners = list(zip(flat[0::3], flat[1::3], flat[2::3]))
+    indices = _numbers(mesh.Faces.ToIntArray(False), ctypes.c_int32, 1)  # four a face
+    ox, oy, oz = offset
+    placed = [None] * len(corners)  # each vertex is placed once, however many faces use it
+
+    def at(index):
+        found = placed[index]
+        if found is None:
+            x, y, z = corners[index]
+            found = placed[index] = frame.to_map((x + ox, y + oy, z + oz))
+        return found
+
     parts = []
-    for face in mesh.Faces:
-        indices = (face.A, face.B, face.C, face.D) if face.IsQuad else (face.A, face.B, face.C)
-        # Point3dAt keeps double-precision vertices; the offset is removed again for the
-        # planarity test so that it works with small numbers
-        corners = [vertices.Point3dAt(i) for i in indices]
-        rings = [corners]
-        if face.IsQuad:
-            plane = rg.Plane(corners[0], corners[1], corners[2])
-            size = corners[0].DistanceTo(corners[2]) or 1.0
-            if not plane.IsValid or abs(plane.DistanceTo(corners[3])) > size * 1e-5:
-                rings = [corners[:3], [corners[0], corners[2], corners[3]]]
+    for start in range(0, len(indices), 4):
+        a, b, c, d = indices[start:start + 4]
+        if c == d:
+            rings = ((a, b, c),)
+        elif _flat(corners[a], corners[b], corners[c], corners[d]):
+            rings = ((a, b, c, d),)
+        else:
+            rings = ((a, b, c), (a, c, d))
         for ring in rings:
-            points = tuple(frame.to_map((p.X + offset[0], p.Y + offset[1], p.Z + offset[2])) for p in ring)
+            points = tuple(at(index) for index in ring)
             parts.append((points + (points[0],),))
     return parts
 

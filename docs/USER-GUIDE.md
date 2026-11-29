@@ -191,8 +191,23 @@ With the live link this happens at once; otherwise at the next push or pull. A n
 - One link and one Rhino document at a time. Opening another document stops the link.
 - Grasshopper Player is not supported.
 
+## Compact mode
+Switch **Compact mode** on when you create a link (Rhino's **New link** window, or the QGIS wizard). Instead of one QGIS layer per Rhino layer you get three: points, lines and polygons. Use it for models with many layers (the window suggests it above 50).
+- Each feature keeps its Rhino layer in the **Rhino layer** column (read-only: move objects between layers in Rhino; the column follows).
+- The QGIS legend has one entry per Rhino layer, in its Rhino colour. Untick an entry to hide that layer. Filter or label by the column as with any field.
+- The layers you ticked are the ones linked. With all ticked, new Rhino layers join by themselves. A feature you create in QGIS goes to the Rhino layer `QGIS::added`.
+- Keys of all those Rhino layers share the columns of the three tables. Renaming a Rhino layer is not followed for layers that were left out or ticked by name: with some layers left out, a renamed layer counts as a new, unlinked one.
+- It is chosen when the link is made and cannot be changed for an existing link.
+
 ## Models with very many layers
-Each Rhino layer with objects becomes its own QGIS layer (one per kind of shape it holds), and QGIS gets slower with every layer. A model with 2,300 linked objects on 264 Rhino layers (165 MB) took about 10 minutes to link and about 4.5 GB of memory: roughly 1 minute setting up layers, 2 reading Rhino, 3 writing and checking, and 4 saving. A progress window shows each stage; both applications are busy meanwhile, so let it finish. To link such a model sooner, leave out layers you do not need in the New link window, or merge Rhino layers first. If Rhino shows a notice while opening the file, close it; it can hide behind QGIS.
+Each Rhino layer with objects becomes its own QGIS layer (one per kind of shape), and QGIS gets slower with every layer: use **compact mode** for such models. Measured on a 165 MB model (2,300 linked objects on 264 Rhino layers), new link to finished:
+
+| | Time | Memory (peak) |
+|---|---|---|
+| Compact mode | about 3 minutes | 3.3 GB |
+| One QGIS layer per Rhino layer (measured before the faster surface reading) | about 10 minutes | 5.3 GB |
+
+A progress window shows each stage; both applications are busy meanwhile. Leaving out layers you do not need helps too. If Rhino shows a notice while opening the file, close it; it can hide behind QGIS.
 
 ## Draw by height
 New links draw the 2D map like a top view: higher things on top. Switch it on or off with **Draw by height** on the **Layers** tab.

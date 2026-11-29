@@ -8,6 +8,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 
 from .attributes import AttributeService
+from ..core import compact
 from ..core import linkstore, texts
 from ..core.model import TEXT_KIND, Issue, Severity
 from ..core.schema import display_key
@@ -65,7 +66,8 @@ class ActiveLink:
 
     def table_of(self, record) -> str:
         """The linked layer a record belongs to: by Rhino layer and geometry family."""
-        on_path = [l for l in self.layers if l.rhino_path == record.layer_path]
+        on_path = [l for l in self.layers if l.rhino_path == record.layer_path] \
+            or [l for l in self.layers if l.rhino_path == compact.ANY]
         family = record.geometry.family if record.geometry is not None else None
         found = next((l for l in on_path if l.family == family), on_path[0] if on_path else None)
         return found.table if found else ""
@@ -270,6 +272,7 @@ class ActiveLink:
             deletes = AttributeService(self).follow_removed_fields()
         result = self.session.sync(targets, confirmed, scope, progress)
         result.issues.extend(deletes)
+        self._keep_compact(result, scope)
         # the session's last snapshot saw both sides after the changes were applied
         edited = set(self.qgis.edited_proxies)
         restored = []
@@ -341,6 +344,17 @@ class ActiveLink:
             self.unsaved = False
 
     _saving_layers = False
+
+    def _keep_compact(self, result, scope):
+        """A compact link keeps each feature's Rhino layer name and its colours current."""
+        if not any(l.rhino_path == compact.ANY for l in self.layers):
+            return
+        names = getattr(self.rhino, "layer_names", None)
+        if names is None or (scope is None and not result.applied):
+            return
+        self.qgis.follow_layer_names(names(scope))
+        if result.applied:
+            self.qgis.colour_compact(self.rhino.layer_colours)
     _unused_later = ()  # (table, key) waiting for their layer to be saved
 
     def committed(self):

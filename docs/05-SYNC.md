@@ -3,6 +3,7 @@
 ## As built (M7)
 This section wins over the design below where they differ.
 - **Reading only what changed:** during live steps Rhino keeps an index of linked objects that its events update, and QGIS reads a layer's identities again only after that layer's features came or went. A preview, push, pull or full comparison reads everything again. `tests/e2e/g17_gui.py` checks that both ways give the same result.
+- **Compact links** (`core/compact.py`): three linked layers whose Rhino path is `*`; each feature stores its Rhino layer in `rq_layer`. `compact_paths` in the link settings lists the covered Rhino layers (or all of them with `all_layers`). After a sync the column and legend follow the Rhino side. Checked by `tests/e2e/g26_gui.py`.
 - **Engine** (`app/live.py`): events are hints; a 100 ms timer syncs after 0.3 s of quiet when no Rhino command or QGIS edit command is open. Only the flagged objects are compared; events that cannot be named (layer table, document or field changes, unknown deletions) cause a full comparison.
 - **Echo:** events raised during our own writes are ignored; per-side baselines stop anything else bouncing.
 - **After a QGIS commit the identity map is rebuilt** (new features get new ids). Without this, M7 testing lost deletions.

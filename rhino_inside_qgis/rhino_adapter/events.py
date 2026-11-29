@@ -139,8 +139,7 @@ class DocumentEvents:
             return
         if not tag and ref not in self._by_id:
             index = obj.Attributes.LayerIndex
-            if index < 0 or (not self.settings.all_layers
-                             and str(obj.Document.Layers[index].FullPath) not in self.families):
+            if index < 0 or not self.linked(str(obj.Document.Layers[index].FullPath)):
                 return  # drawing outside the linked layers is none of our business
         if kind is ChangeKind.DELETE and not uuid:
             kind, ref = ChangeKind.RESCAN, ""  # nothing to look up after it is gone

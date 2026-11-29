@@ -285,7 +285,7 @@ def the_panel_offers_it_and_the_window_returns_the_choices():
     method = window.GetMethod("ProbeRequest")
     request = json.loads(str(method.Invoke(None, System.Array[System.Object]([json.dumps(options)]))))
     expect(request == {"path": "C:\\a\\b_link.gpkg", "crs": "EPSG:32635", "origin": [500100, 4500200, 3.5],
-                       "layers": ["Buildings"], "drawing_layers": False, "go_live": True, "auto_save": True},
+                       "layers": ["Buildings"], "compact": False, "drawing_layers": False, "go_live": True, "auto_save": True},
            str(request))
     picture(window, options)
     panel_type = assembly.GetType("RhinoQgis.RqPanel")

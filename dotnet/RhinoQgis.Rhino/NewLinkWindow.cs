@@ -25,6 +25,9 @@ namespace RhinoQgis
         private readonly Seg _drawing = new Seg("No", "Yes");
         private readonly Seg _live = new Seg("No", "Yes");
         private readonly Seg _autoSave = new Seg("No", "Yes");
+        private readonly Seg _compact = new Seg("Off", "On");
+        // past this many Rhino layers, one QGIS layer each makes linking and QGIS slow
+        private const int ManyLayers = 50;
 
         public NewLinkWindow(JsonElement options)
         {
@@ -105,6 +108,12 @@ namespace RhinoQgis
             layout.AddRow(Skin.Header("Where is Rhino's 0,0,0 on the map?"));
             layout.AddRow(Skin.Side(_origin[0], _origin[1], _origin[2]));
             layout.AddRow(Skin.Note("Filled in: " + Reply.TextOf(options, "originNote") + "."));
+            layout.AddRow(Skin.Header("QGIS layers"));
+            layout.AddRow(Skin.Field("Compact mode", _compact,
+                "At most three QGIS layers (points, lines, polygons) instead of one per Rhino layer. Each feature keeps its Rhino layer name; the QGIS legend shows and hides Rhino layers."));
+            layout.AddRow(Skin.Note(_layers.Count > ManyLayers
+                ? $"This model has {_layers.Count} layers: compact mode is recommended, it links much faster."
+                : "Compact mode: three QGIS layers in all, whatever the number of Rhino layers."));
             layout.AddRow(Skin.Header("Rhino layers to link"));
             layout.Add(new Scrollable { Content = list, Border = BorderType.None, BackgroundColor = Skin.Card }, yscale: true);
             layout.AddRow(Skin.Field("Also add empty QGIS:: drawing layers", _drawing));
@@ -153,7 +162,7 @@ namespace RhinoQgis
         {
             path = _path.Text.Trim(), crs = _crs.Text.Trim(), origin = Values() ?? new double[] { 0, 0, 0 },
             layers = _layers.Where(l => l.Box.Checked == true).Select(l => l.Path).ToArray(),
-            drawing_layers = _drawing.Index == 1, go_live = _live.Index == 1, auto_save = _autoSave.Index == 1,
+            compact = _compact.Index == 1, drawing_layers = _drawing.Index == 1, go_live = _live.Index == 1, auto_save = _autoSave.Index == 1,
         };
 
         /// <summary>For automated tests, which cannot press buttons in a modal window.</summary>

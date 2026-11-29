@@ -7,6 +7,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
                        QgsProject, QgsUnitTypes, QgsVectorFileWriter, QgsVectorLayer)
 from qgis.PyQt.QtCore import QVariant
 
+from ..core import compact as compacting
 from ..core import linkstore
 from ..core.model import Issue, Severity
 from ..core.schema import Registry
@@ -191,7 +192,7 @@ def create_empty_layer(path, table, family, crs, curves=False):
 
 def create_link(path, crs, origin, rhino_metres_per_unit, rhino_units, sources=(), rhino_layers=(),
                 proxy_mode="surface", quality="standard", new_keys="ask", vertical=None, height_unit="",
-                curves=True, adopt=(), all_layers=False, report=None):
+                curves=True, adopt=(), all_layers=False, report=None, compact=False):
     """``sources`` are QGIS vector layers to copy. ``rhino_layers`` are families
     ("point", "line", "polygon") to create empty for objects drawn in Rhino.
 
@@ -233,6 +234,16 @@ def create_link(path, crs, origin, rhino_metres_per_unit, rhino_units, sources=(
         table = safe_table_name(source.name(), taken)
         planned.append((linkstore.LinkedLayer(table, family, f"{RHINO_ROOT}::{table}"),
                         _convert(source, family, crs, issues, height_metres, curves)))
+    compact_paths = []
+    if compact:  # one layer per kind, whatever the number of Rhino layers
+        compact_paths = sorted({e[1] for e in rhino_layers if isinstance(e, tuple) and e[1]
+                                and not e[1].startswith(f"{RHINO_ROOT}::rhino_")})
+        all_layers = all_layers or not compact_paths
+        for family in ("point", "line", "polygon"):
+            table = safe_table_name(f"rhino_{family}s", taken)
+            planned.append((linkstore.LinkedLayer(table, family, compacting.ANY),
+                            _memory_layer(family, crs, [QgsField(compacting.FIELD, QVariant.String)], curves)))
+        rhino_layers = []
     for entry in rhino_layers:
         family, rhino_path = entry if isinstance(entry, tuple) else (entry, "")
         if rhino_path.startswith(f"{RHINO_ROOT}::rhino_") or not rhino_path:
@@ -258,7 +269,7 @@ def create_link(path, crs, origin, rhino_metres_per_unit, rhino_units, sources=(
             vertical_crs=vcrs.as_text(up), z_unit_scale=z_scale,
             unit_scale=scale, rhino_units=rhino_units, tolerance=CHANGE_TOLERANCE_METRES / metres_per_unit(crs),
             proxy_mode=proxy_mode, quality=quality, new_keys=new_keys, curves=curves,
-            all_layers=bool(all_layers), draw_by_height=True)
+            all_layers=bool(all_layers), draw_by_height=True, compact_paths=compact_paths)
         schema = Registry()
         planned += adopted
         for info, layer in planned:

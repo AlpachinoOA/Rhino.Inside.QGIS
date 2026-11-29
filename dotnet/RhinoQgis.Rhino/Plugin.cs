@@ -1,0 +1,99 @@
+using System.Runtime.InteropServices;
+using Rhino;
+using Rhino.Commands;
+using Rhino.PlugIns;
+using Rhino.UI;
+
+// the plug-in identity that Rhino records
+[assembly: Guid("d2c4b7a1-5e90-4c3e-8f21-9a6b1d7e40c8")]
+
+namespace RhinoQgis
+{
+    public class RqPlugin : PlugIn
+    {
+        public override PlugInLoadTime LoadTime => PlugInLoadTime.WhenNeeded;
+
+        protected override LoadReturnCode OnLoad(ref string errorMessage)
+        {
+            Panels.RegisterPanel(this, typeof(RqPanel), "QGIS Link", (System.Drawing.Icon?)null);
+            return LoadReturnCode.Success;
+        }
+    }
+
+    public abstract class RqCommand : Command
+    {
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            if (!Bridge.Connected)
+            {
+                RhinoApp.WriteLine("QGIS is not connected. Start Rhino from the QGIS Rhino.Inside panel.");
+                return Result.Failure;
+            }
+            return Execute();
+        }
+
+        protected abstract Result Execute();
+
+        protected static Result Done(bool ok) => ok ? Result.Success : Result.Failure;
+    }
+
+    public class RQPanel : RqCommand
+    {
+        public override string EnglishName => "RQPanel";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            Panels.OpenPanel(typeof(RqPanel).GUID);  // useful even when QGIS is not connected
+            return Result.Success;
+        }
+        protected override Result Execute() => Result.Success;
+    }
+
+    public class RQPush : RqCommand
+    {
+        public override string EnglishName => "RQPush";
+        protected override Result Execute() => Done(Actions.Transfer("push"));
+    }
+
+    public class RQPull : RqCommand
+    {
+        public override string EnglishName => "RQPull";
+        protected override Result Execute() => Done(Actions.Transfer("pull"));
+    }
+
+    public class RQPause : RqCommand
+    {
+        public override string EnglishName => "RQPause";
+        protected override Result Execute() { Actions.ToggleLive(); return Result.Success; }
+    }
+
+    public class RQSelectInQgis : RqCommand
+    {
+        public override string EnglishName => "RQSelectInQgis";
+        protected override Result Execute() => Done(Actions.Run("select_in_qgis", new { zoom = false }));
+    }
+
+    public class RQZoomQgis : RqCommand
+    {
+        public override string EnglishName => "RQZoomQgis";
+        protected override Result Execute() => Done(Actions.Run("select_in_qgis", new { zoom = true }));
+    }
+
+    public class RQLink : RqCommand
+    {
+        public override string EnglishName => "RQLink";
+        protected override Result Execute() { Actions.OpenLink(); return Result.Success; }
+    }
+
+    public class RQUnlink : RqCommand
+    {
+        public override string EnglishName => "RQUnlink";
+        // closing keeps all data on both sides
+        protected override Result Execute() => Done(Actions.Run("close_link"));
+    }
+
+    public class RQDiagnostics : RqCommand
+    {
+        public override string EnglishName => "RQDiagnostics";
+        protected override Result Execute() { Actions.ExportDiagnostics(); return Result.Success; }
+    }
+}

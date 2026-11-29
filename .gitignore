@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+vendor/
+dist/
+build/
+bin/
+obj/
+*.log
+*.3dmbak
+*.rhl
+*.gpkg-wal
+*.gpkg-shm
+.claude/settings.local.json
+spikes/results/
+dotnet/bin/
+dotnet/**/obj/
+
+# local tool settings, crash dumps and files QGIS creates
+.claude/
+spikes/*.txt
+!spikes/requirements-m1.txt
+symbology-style.db
+*.3dm

@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetExt>.gha</TargetExt>
+    <AssemblyName>RhinoQgis.GH</AssemblyName>
+    <RootNamespace>RhinoQgis.GH</RootNamespace>
+    <Version>0.1.0</Version>
+    <Title>Rhino.Inside QGIS Grasshopper</Title>
+    <Description>Grasshopper components for the Rhino.Inside.QGIS live link.</Description>
+    <Company>Rhino.Inside.QGIS developers</Company>
+    <OutputPath>..\bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <RhinoSystem Condition="'$(RhinoSystem)' == ''">C:\Program Files\Rhino 8\System</RhinoSystem>
+    <GrasshopperDir Condition="'$(GrasshopperDir)' == ''">$(RhinoSystem)\..\Plug-ins\Grasshopper</GrasshopperDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <!-- the same bridge client as the Rhino panel -->
+    <Compile Include="..\RhinoQgis.Rhino\Bridge.cs" Link="Bridge.cs" />
+  </ItemGroup>
+  <!-- Referenced from the installed Rhino and never copied or shipped. -->
+  <ItemGroup>
+    <Reference Include="RhinoCommon">
+      <HintPath>$(RhinoSystem)\RhinoCommon.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Rhino.UI">
+      <HintPath>$(RhinoSystem)\Rhino.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Eto">
+      <HintPath>$(RhinoSystem)\Eto.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Grasshopper">
+      <HintPath>$(GrasshopperDir)\Grasshopper.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="GH_IO">
+      <HintPath>$(GrasshopperDir)\GH_IO.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

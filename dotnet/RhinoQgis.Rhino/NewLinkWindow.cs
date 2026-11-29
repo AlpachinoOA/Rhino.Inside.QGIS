@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using Eto.Drawing;
+using Eto.Forms;
+
+namespace RhinoQgis
+{
+    /// <summary>One window for a new link: everything is filled in, the user checks it and
+    /// presses Create. It only collects values; QGIS checks them and does the work.</summary>
+    public class NewLinkWindow : Dialog<bool>
+    {
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        private readonly TextBox _path = Skin.Input("link file (.gpkg)");
+        private readonly TextBox _crs = Skin.Input("type a number or name, e.g. 32635 or TUREF TM30");
+        private readonly RunList _matches = new RunList(102);
+        private readonly Label _crsDetails = Skin.Note();
+        private List<JsonElement> _found = new List<JsonElement>();
+        private readonly UITimer _typing = new UITimer { Interval = 0.3 };
+        private bool _picking;
+        private readonly TextBox[] _origin = { Skin.Input("East"), Skin.Input("North"), Skin.Input("Height") };
+        private readonly List<(string Path, CheckBox Box)> _layers = new List<(string, CheckBox)>();
+        private readonly Seg _drawing = new Seg("No", "Yes");
+        private readonly Seg _live = new Seg("No", "Yes");
+        private readonly Seg _autoSave = new Seg("No", "Yes");
+
+        public NewLinkWindow(JsonElement options)
+        {
+            Title = "New link to QGIS";
+            BackgroundColor = Skin.Bg;
+            ClientSize = new Size(480, 780);
+            Resizable = true;
+            _path.Text = Reply.TextOf(options, "path");
+            _crs.Text = Reply.TextOf(options, "crs");
+            var origin = options.GetProperty("origin").EnumerateArray().Select(v => v.GetDouble()).ToArray();
+            for (var i = 0; i < 3; i++) _origin[i].Text = origin[i].ToString("0.###", Inv);
+
+            var list = new StackLayout { Orientation = Orientation.Vertical, Spacing = 3, Padding = new Padding(6) };
+            foreach (var layer in options.GetProperty("layers").EnumerateArray())
+            {
+                var path = Reply.TextOf(layer, "path");
+                var kinds = string.Join(", ", layer.GetProperty("families").EnumerateArray().Select(f => f.GetString() + "s"));
+                // the checkbox's own text ignores the text colour, so a label carries the name
+                var box = new CheckBox { Checked = true };
+                var name = new Label
+                {
+                    Text = $"{path}   ({Reply.TextOf(layer, "count")} object(s): {kinds})",
+                    TextColor = Skin.Ink, Font = Skin.Small, VerticalAlignment = VerticalAlignment.Center,
+                };
+                name.MouseDown += (s, e) => box.Checked = box.Checked != true;
+                _layers.Add((path, box));
+                list.Items.Add(new StackLayout { Orientation = Orientation.Horizontal, Spacing = 6, Items = { box, name } });
+            }
+            if (_layers.Count == 0)
+            {
+                list.Items.Add(Skin.Note("The model is empty. Empty QGIS:: layers are made for you to draw on."));
+                _drawing.SetSilently(1);
+            }
+            _live.SetSilently(1);
+            _autoSave.SetSilently(1);
+
+            // suggestions follow the typing, after a short pause
+            _typing.Elapsed += (s, e) => { _typing.Stop(); Search(); };
+            _crs.TextChanged += (s, e) => { if (!_picking) { _typing.Stop(); _typing.Start(); } };
+            _matches.SelectionChanged += (s, e) => Choose(_matches.SelectedIndex);
+            Shown += (s, e) => Search();
+            Closed += (s, e) => _typing.Stop();
+
+            var browse = new FlatBtn("\u2026") { Width = 30 };
+            browse.Click += (s, e) =>
+            {
+                using var dialog = new SaveFileDialog { Title = "New link file" };
+                dialog.Filters.Add(new FileFilter("GeoPackage", ".gpkg"));
+                if (dialog.ShowDialog(this) == DialogResult.Ok)
+                    _path.Text = dialog.FileName.EndsWith(".gpkg", StringComparison.OrdinalIgnoreCase)
+                        ? dialog.FileName : dialog.FileName + ".gpkg";
+            };
+            var create = new FlatBtn("Create link", true);
+            create.Click += (s, e) =>
+            {
+                if (_path.Text.Trim().Length == 0) { Actions.Tell("Choose where to save the link file."); return; }
+                if (_crs.Text.Trim().Length == 0) { Actions.Tell("Type the EPSG code of your coordinate system."); return; }
+                if (Values() == null) { Actions.Tell("East, north and height must be numbers."); return; }
+                Close(true);
+            };
+            var cancel = new FlatBtn("Cancel");
+            cancel.Click += (s, e) => Close(false);
+
+            var pathRow = new TableLayout
+            {
+                Spacing = new Size(4, 0),
+                Rows = { new TableRow(new TableCell(_path, true), new TableCell(browse, false)) },
+            };
+            var layout = new DynamicLayout { Padding = new Padding(14, 8, 14, 12), Spacing = new Size(4, 4) };
+            layout.AddRow(Skin.Header("Link file"));
+            layout.AddRow(pathRow);
+            layout.AddRow(Skin.Header("Coordinate system"));
+            layout.AddRow(_crs);
+            layout.AddRow(_matches);
+            layout.AddRow(_crsDetails);
+            layout.AddRow(Skin.Note("Filled in " + Reply.TextOf(options, "crsNote") + ". Rhino units: " +
+                                    Reply.TextOf(options, "units") + "."));
+            layout.AddRow(Skin.Header("Where is Rhino's 0,0,0 on the map?"));
+            layout.AddRow(Skin.Side(_origin[0], _origin[1], _origin[2]));
+            layout.AddRow(Skin.Note("Filled in: " + Reply.TextOf(options, "originNote") + "."));
+            layout.AddRow(Skin.Header("Rhino layers to link"));
+            layout.Add(new Scrollable { Content = list, Border = BorderType.None, BackgroundColor = Skin.Card }, yscale: true);
+            layout.AddRow(Skin.Field("Also add empty QGIS:: drawing layers", _drawing));
+            layout.AddRow(Skin.Field("Go live afterwards", _live));
+            layout.AddRow(Skin.Field("Save in QGIS automatically", _autoSave));
+            layout.AddRow(Skin.Side(cancel, create));
+            Content = layout;
+        }
+
+        private void Search()
+        {
+            // a filled-in code stays; the list then shows that system and its details
+            var reply = Bridge.Call("crs_search", new { text = _crs.Text.Trim() });
+            if (!reply.Ok) return;
+            _found = reply.Data.GetProperty("results").EnumerateArray().Select(r => r.Clone()).ToList();
+            _matches.SetItems(_found.Select(r =>
+                (Reply.TextOf(r, "here").Equals("true", StringComparison.OrdinalIgnoreCase) ? "\u25cf " : "    ") +
+                $"{Reply.TextOf(r, "code")}   {Reply.TextOf(r, "name")}"));
+            var typed = _crs.Text.Trim();
+            var exact = _found.FindIndex(r => Reply.TextOf(r, "code").Equals(typed, StringComparison.OrdinalIgnoreCase));
+            _crsDetails.Text = exact >= 0 ? Reply.TextOf(_found[exact], "details")
+                : _found.Count > 0 ? "Click a system to use it. \u25cf = made for the area on your QGIS map."
+                : "No projected system matches. Try a number (32635) or words (UTM 35N).";
+        }
+
+        private void Choose(int index)
+        {
+            if (index < 0 || index >= _found.Count) return;
+            _picking = true;
+            _crs.Text = Reply.TextOf(_found[index], "code");
+            _picking = false;
+            _crsDetails.Text = Reply.TextOf(_found[index], "details");
+        }
+
+        private double[]? Values()
+        {
+            var values = new double[3];
+            for (var i = 0; i < 3; i++)
+                if (!double.TryParse(_origin[i].Text.Trim().Replace(',', '.'), NumberStyles.Float, Inv, out values[i]))
+                    return null;
+            return values;
+        }
+
+        /// <summary>The values as the QGIS side expects them.</summary>
+        public object Request() => new
+        {
+            path = _path.Text.Trim(), crs = _crs.Text.Trim(), origin = Values() ?? new double[] { 0, 0, 0 },
+            layers = _layers.Where(l => l.Box.Checked == true).Select(l => l.Path).ToArray(),
+            drawing_layers = _drawing.Index == 1, go_live = _live.Index == 1, auto_save = _autoSave.Index == 1,
+        };
+
+        /// <summary>For automated tests, which cannot press buttons in a modal window.</summary>
+        public static string ProbeRequest(string options)
+        {
+            using var document = JsonDocument.Parse(options);
+            return JsonSerializer.Serialize(new NewLinkWindow(document.RootElement.Clone()).Request());
+        }
+    }
+}

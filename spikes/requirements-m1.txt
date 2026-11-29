@@ -1,0 +1,8 @@
+# Pinned M1 dependencies (PyPI wheels, win_amd64, Python 3.12). Install with --no-deps into vendor/site.
+cffi==2.1.1 --hash=sha256:f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a
+clr_loader==0.2.10 --hash=sha256:ebbbf9d511a7fe95fa28a95a4e04cd195b097881dfe66158dc2c281d3536f282
+dnfile==0.15.1 --hash=sha256:585c8e3e4a29824402430a0a8b7e7ae82c040fc17eeb3a06758fdceebe2d923e
+pefile==2024.8.26 --hash=sha256:76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+pythonnet==3.0.5 --hash=sha256:f6702d694d5d5b163c9f3f5cc34e0bed8d6857150237fae411fefb883a656d20
+rhinoinside==0.8.2 --hash=sha256:6c664564f5d21eb1a24f64550bd6b1e1f02fa69a315e9849bb255b063e90b2d4

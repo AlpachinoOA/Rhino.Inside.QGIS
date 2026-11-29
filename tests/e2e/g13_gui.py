@@ -1,0 +1,316 @@
+"""One-click "New link" from the Rhino window, on a model drawn on its own layers.
+
+Run through spikes/m1_run_cycles.py with suite g13 and a NEW profile folder.
+"""
+import json
+import math
+import os
+
+exec(open(os.path.join(os.environ["RQ_REPO"], "tests", "e2e", "harness.py"), encoding="utf-8").read())
+
+from qgis.core import QgsCoordinateTransform, QgsPointXY, QgsRectangle  # noqa: E402
+
+
+def call(command, **args):
+    from rhino_inside_qgis.app.bridge import Bridge
+
+    return json.loads(Bridge(control(), None).handle(command, json.dumps(args)))
+
+
+def reset():
+    control().close_link()
+    clear_rhino()
+    for item in list(QgsProject.instance().mapLayers().values()):
+        if item.isEditable():
+            item.rollBack()
+        QgsProject.instance().removeMapLayer(item.id())
+
+
+def view(crs, xmin, ymin, xmax, ymax):
+    canvas = iface.mapCanvas()
+    canvas.setDestinationCrs(QgsCoordinateReferenceSystem(crs))
+    canvas.setExtent(QgsRectangle(xmin, ymin, xmax, ymax))
+
+
+def add(path, shape, **text):
+    doc().Objects.Add(shape, attributes_on(path, **text))
+
+
+def model(offset=(0.0, 0.0)):
+    import Rhino.Geometry as rg
+    from System.Collections.Generic import List
+
+    x, y = offset
+    add("Site::Roads", rg.LineCurve(rg.Point3d(x, y, 0), rg.Point3d(x + 40, y, 0)), name="road")
+    add("Buildings", rg.Box(rg.BoundingBox(rg.Point3d(x + 5, y + 5, 0), rg.Point3d(x + 15, y + 12, 9))).ToBrep(),
+        name="block")
+    corners = List[rg.Point3d]()
+    for dx, dy in ((20, 5), (30, 5), (30, 12), (20, 12), (20, 5)):
+        corners.Add(rg.Point3d(x + dx, y + dy, 0))
+    add("Buildings", rg.PolylineCurve(corners), name="outline")
+    add("Ağaçlar", rg.Point(rg.Point3d(x + 2.5, y + 20.25, 1.5)), name="tree")
+
+
+def paths_of():
+    return {o.Attributes.GetUserString("name"): str(doc().Layers[o.Attributes.LayerIndex].FullPath)
+            for o in objects()}
+
+
+def suggestions_when_the_project_is_in_degrees():
+    reset()
+    QgsProject.instance().setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
+    view("EPSG:4326", 28.99, 40.99, 29.01, 41.01)
+    model()
+    found = call("quick_options")
+    expect(found["ok"], str(found))
+    options = found["options"]
+    expect(options["crs"] == "EPSG:32635" and "check" in options["crsNote"], str(options))
+    here = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"),
+                                  QgsCoordinateReferenceSystem("EPSG:32635"),
+                                  QgsProject.instance()).transform(QgsPointXY(29.0, 41.0))
+    expect(math.dist(options["origin"][:2], (here.x(), here.y())) < 200, str(options["origin"]))
+    layers = {l["path"]: (l["count"], l["families"]) for l in options["layers"]}
+    expect(layers == {"Ağaçlar": (1, ["point"]), "Buildings": (2, ["line", "polygon"]),
+                      "Site::Roads": (1, ["line"])}, str(layers))
+    expect(options["path"] == "", "an unsaved model has no default file")
+    # a whole-world view says nothing about the place
+    view("EPSG:4326", -180, -90, 180, 90)
+    expect(call("quick_options")["options"]["crs"] == "", "guessed a zone from a world view")
+    ctx["options"] = options
+    return options
+
+
+def typing_a_coordinate_system_gives_suggestions():
+    view("EPSG:4326", 28.99, 40.99, 29.01, 41.01)
+
+    def search(text):
+        return call("crs_search", text=text)["results"]
+
+    exact = search("32635")
+    expect(exact[0]["code"] == "EPSG:32635" and "UTM zone 35N" in exact[0]["name"] and exact[0]["here"]
+           and "Units: met" in exact[0]["details"] and "Covers the middle" in exact[0]["details"], str(exact[:2]))
+    expect(search("epsg:32635")[0]["code"] == "EPSG:32635")
+    partial = search("326")
+    expect(len(partial) == 12 and all(r["code"].startswith("EPSG:326") for r in partial) and partial[0]["here"],
+           str([r["code"] for r in partial]))
+    by_name = search("turef tm30")
+    expect(any(r["code"] == "EPSG:5254" for r in by_name), str([r["code"] for r in by_name]))
+    nothing_typed = search("")
+    expect("EPSG:32635" in [r["code"] for r in nothing_typed] and nothing_typed[0]["here"], str(nothing_typed))
+    expect(search("4326") == [] or all(r["code"] != "EPSG:4326" for r in search("4326")), "degrees offered")
+    expect(search("zzzz'; drop table tbl_srs; --") == [] and search("32635"), "odd text broke the search")
+    began = time.perf_counter()
+    search("U")
+    return {"one letter takes seconds": round(time.perf_counter() - began, 2),
+            "turef": [r["code"] for r in by_name][:5]}
+
+
+def one_click_links_the_models_own_layers():
+    view("EPSG:4326", 28.99, 40.99, 29.01, 41.01)
+    options = ctx["options"]
+    before = paths_of()
+    path = os.path.join(WORK, f"quick-{time.time_ns()}")
+    request = {"path": path, "crs": options["crs"], "origin": options["origin"],
+               "layers": [l["path"] for l in options["layers"]], "drawing_layers": False, "go_live": False,
+               "auto_save": True}
+    done = call("quick_link", request=request)
+    expect(done["ok"], str(done) + str(control().state.issues[-3:]))
+    ctx["path"] = path + ".gpkg"
+    tables = sorted(link().qgis.layers)
+    expect(len(tables) == 4 and "Roads" in tables and "Ağaçlar" in tables
+           and {"Buildings_lines", "Buildings_polygons"} <= set(tables), str(tables))
+    expect(paths_of() == before, "objects were moved to other Rhino layers")
+    expect(not [l for l in link().qgis.all_layers() if l.isModified()], "not saved in QGIS")
+    origin = link().settings.origin
+    tree = next(layer("Ağaçlar").getFeatures()).geometry().vertexAt(0)
+    expect(math.dist((tree.x(), tree.y(), tree.z()), (origin[0] + 2.5, origin[1] + 20.25, 1.5)) < 1e-6,
+           f"{tree.x()} {tree.y()} {tree.z()}")
+    expect([layer(t).featureCount() for t in ("Roads", "Buildings_lines", "Buildings_polygons", "Ağaçlar")]
+           == [1, 1, 1, 1], str({t: layer(t).featureCount() for t in tables}))
+    settled("quick link")
+    return {"tables": tables, "summary": control().state.link_summary}
+
+
+def drawing_on_your_own_layer_keeps_syncing_live():
+    import Rhino.Geometry as rg
+
+    expect(control().set_live(True, "both"), str(control().state.issues[-2:]))
+    wait(1.0)
+    add("Site::Roads", rg.LineCurve(rg.Point3d(0, 30, 0), rg.Point3d(25, 30, 0)), name="new road")
+    for _ in range(100):
+        if layer("Roads").featureCount() == 2 and not layer("Roads").isModified():
+            break
+        wait(0.1)
+    expect(layer("Roads").featureCount() == 2, "a new object on an own layer did not arrive")
+    expect(not layer("Roads").isModified(), "auto-save did not save it")
+    control().set_live(False)
+
+
+def a_saved_model_gets_a_file_name_and_go_live_works():
+    import Rhino
+
+    reset()
+    QgsProject.instance().setCrs(QgsCoordinateReferenceSystem("EPSG:32635"))
+    view("EPSG:32635", 500000, 4500000, 500400, 4500300)
+    model()
+    saved = os.path.join(WORK, f"tower-{time.time_ns()}.3dm")
+    Rhino.RhinoApp.RunScript(doc().RuntimeSerialNumber, f'_-SaveAs "{saved}" _Enter', False)
+    wait(1.0)
+    options = call("quick_options")["options"]
+    expect(options["path"].lower() == (saved[:-4] + "_link.gpkg").lower(), options["path"])
+    expect(options["crs"] == "EPSG:32635" and options["crsNote"] == "from the QGIS project", str(options))
+    expect(options["origin"] == [500200.0, 4500200.0, 0.0] or options["origin"][:2] ==
+           [500200.0, 4500100.0] or math.dist(options["origin"][:2], (500200, 4500150)) <= 71,
+           str(options["origin"]))
+    request = {"path": options["path"], "crs": options["crs"], "origin": options["origin"],
+               "layers": ["Buildings"], "drawing_layers": True, "go_live": True, "auto_save": True}
+    expect(call("quick_link", request=request)["ok"], str(control().state.issues[-3:]))
+    expect(control().live.running, "not live")
+    expect({"rhino_points", "rhino_lines", "rhino_polygons"} <= set(link().qgis.layers),
+           str(list(link().qgis.layers)))
+    expect(sum(layer(t).featureCount() for t in link().qgis.layers) == 2, "only the chosen layer is linked")
+    control().set_live(False)
+    again = call("quick_options")["options"]
+    expect(again["path"].endswith("_link_2.gpkg"), f"would overwrite: {again['path']}")
+
+
+def a_model_in_map_coordinates_stays_where_it_is():
+    reset()
+    model((612345.0, 4512345.0))
+    options = call("quick_options")["options"]
+    expect(options["origin"] == [0.0, 0.0, 0.0] and "map coordinates" in options["originNote"], str(options))
+    path = os.path.join(WORK, f"mapcoords-{time.time_ns()}.gpkg")
+    request = {"path": path, "crs": "EPSG:32635", "origin": [0, 0, 0], "layers": ["Ağaçlar"],
+               "drawing_layers": False, "go_live": False, "auto_save": True}
+    expect(call("quick_link", request=request)["ok"], str(control().state.issues[-3:]))
+    tree = next(layer("Ağaçlar").getFeatures()).geometry().vertexAt(0)
+    expect((tree.x(), tree.y(), tree.z()) == (612347.5, 4512365.25, 1.5), f"{tree.x()} {tree.y()}")
+    expect("W_FAR_FROM_ORIGIN" not in [i.code for i in control().state.issues], str(control().state.issues))
+
+
+def mistakes_are_explained_and_change_nothing():
+    reset()
+    model()
+    good = {"path": os.path.join(WORK, f"bad-{time.time_ns()}.gpkg"), "crs": "EPSG:32635",
+            "origin": [500000, 4500000, 0], "layers": ["Buildings"], "drawing_layers": False,
+            "go_live": False, "auto_save": True}
+    for change, needle in (({"crs": "EPSG:4326"}, "projected"), ({"crs": "nonsense"}, "projected"),
+                           ({"path": "Z:\\nowhere\\x.gpkg"}, "folder"), ({"layers": ["Gone"]}, "no longer"),
+                           ({"path": ""}, "Choose where")):
+        reply = call("quick_link", request=dict(good, **change))
+        expect(not reply["ok"] and needle in reply["error"], f"{change}: {reply}")
+        expect(link() is None and not os.path.exists(good["path"]), f"{change} left something behind")
+
+
+def an_empty_model_gets_drawing_layers():
+    reset()
+    path = os.path.join(WORK, f"empty-{time.time_ns()}.gpkg")
+    request = {"path": path, "crs": "EPSG:32635", "origin": [500000, 4500000, 0], "layers": [],
+               "drawing_layers": False, "go_live": False, "auto_save": True}
+    expect(call("quick_link", request=request)["ok"], str(control().state.issues[-3:]))
+    expect(sorted(link().qgis.layers) == ["rhino_lines", "rhino_points", "rhino_polygons"])
+
+
+def picture(window_type, options):
+    """A picture of the window's content, to check the layout."""
+    import clr
+    import System
+    import Eto.Forms as forms
+    import Eto.Drawing as drawing
+    from System.Text.Json import JsonDocument
+    from Rhino.UI import RhinoEtoApp
+
+    clr.AddReference("PresentationCore")
+    clr.AddReference("PresentationFramework")
+    clr.AddReference("WindowsBase")
+    from System.IO import FileMode, FileStream
+    from System.Windows.Media import PixelFormats
+    from System.Windows.Media.Imaging import BitmapFrame, PngBitmapEncoder, RenderTargetBitmap
+
+    shown = dict(options, path="C:\Projects\tower_link.gpkg", crsNote="from the QGIS project",
+                 originNote="the middle of the QGIS map",
+                 layers=[{"path": "Buildings", "count": 12, "families": ["polygon"]},
+                         {"path": "Site::Roads", "count": 4, "families": ["line"]}])
+    element = JsonDocument.Parse(json.dumps(shown)).RootElement.Clone()
+    dialog = System.Activator.CreateInstance(window_type, System.Array[System.Object]([element]))
+    dialog = getattr(dialog, "__implementation__", dialog)
+    from System.Reflection import BindingFlags
+
+    plugin().panel_host.connect()
+    flags = BindingFlags.NonPublic | BindingFlags.Instance
+    window_type.GetField("_crs", flags).GetValue(dialog).Text = "326"
+    window_type.GetMethod("Search", flags).Invoke(dialog, None)
+    found = window_type.GetField("_matches", flags).GetValue(dialog)
+    found = getattr(found, "__implementation__", found)
+    expect(found.Items.Count == 12, f"the window lists {found.Items.Count}")
+    found.SelectRow(0)
+    chosen = window_type.GetField("_crs", flags).GetValue(dialog)
+    chosen = str(getattr(chosen, "__implementation__", chosen).Text)
+    expect(chosen.startswith("EPSG:326"), f"clicking did not fill the box: {chosen}")
+    content = dialog.Content
+    dialog.Content = None
+    form = forms.Form()
+    form.BackgroundColor = dialog.BackgroundColor
+    form.Content = content
+    form.ClientSize = drawing.Size(480, 780)
+    form.Owner = RhinoEtoApp.MainWindow
+    form.Show()
+    wait(1.5)
+    root = getattr(form.ControlObject, "__implementation__", form.ControlObject).Content
+    root = getattr(root, "__implementation__", root)
+    bitmap = RenderTargetBitmap(int(root.ActualWidth), int(root.ActualHeight), 96.0, 96.0, PixelFormats.Pbgra32)
+    bitmap.Render(root)
+    encoder = PngBitmapEncoder()
+    encoder.Frames.Add(BitmapFrame.Create(bitmap))
+    stream = FileStream(os.path.join(os.environ["RQ_REPO"], "spikes", "results", "panel", "newlink.png"),
+                        FileMode.Create)
+    encoder.Save(stream)
+    stream.Close()
+    form.Close()
+
+
+def the_panel_offers_it_and_the_window_returns_the_choices():
+    import System
+    from System.IO import File
+    from System.Reflection import Assembly, BindingFlags
+
+    # loaded from bytes: Rhino may already hold an installed copy of the same assembly
+    path = os.path.join(os.environ["RQ_REPO"], "dotnet", "bin", "RhinoQgis.Rhino.rhp")
+    assembly = Assembly.Load(File.ReadAllBytes(path))
+    window = assembly.GetType("RhinoQgis.NewLinkWindow")
+    expect(window is not None, "no NewLinkWindow")
+    options = {"path": "C:\\a\\b_link.gpkg", "crs": "EPSG:32635", "crsNote": "x", "origin": [500100, 4500200, 3.5],
+               "originNote": "y", "units": "Meters",
+               "layers": [{"path": "Buildings", "count": 2, "families": ["line", "polygon"]}]}
+    method = window.GetMethod("ProbeRequest")
+    request = json.loads(str(method.Invoke(None, System.Array[System.Object]([json.dumps(options)]))))
+    expect(request == {"path": "C:\\a\\b_link.gpkg", "crs": "EPSG:32635", "origin": [500100, 4500200, 3.5],
+                       "layers": ["Buildings"], "drawing_layers": False, "go_live": True, "auto_save": True},
+           str(request))
+    picture(window, options)
+    panel_type = assembly.GetType("RhinoQgis.RqPanel")
+    panel = System.Activator.CreateInstance(
+        panel_type, System.Array[System.Object]([System.UInt32(doc().RuntimeSerialNumber)]))
+    panel = getattr(panel, "__implementation__", panel)
+    plugin().panel_host.connect()
+    control().close_link()
+
+    def visible():
+        panel_type.GetMethod("Tick", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(panel, None)
+        field = panel_type.GetField("_newLink", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(panel)
+        return bool(getattr(field, "__implementation__", field).Visible)
+
+    expect(visible(), "the New link button is hidden without a link")
+    new_link("panel")
+    expect(not visible(), "the New link button stays while a link is open")
+
+
+def install():
+    install_and_start()
+
+
+run([install, suggestions_when_the_project_is_in_degrees, typing_a_coordinate_system_gives_suggestions,
+     one_click_links_the_models_own_layers,
+     drawing_on_your_own_layer_keeps_syncing_live, a_saved_model_gets_a_file_name_and_go_live_works,
+     a_model_in_map_coordinates_stays_where_it_is, mistakes_are_explained_and_change_nothing,
+     an_empty_model_gets_drawing_layers, the_panel_offers_it_and_the_window_returns_the_choices])

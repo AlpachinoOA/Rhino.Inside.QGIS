@@ -55,7 +55,7 @@ Not separate requirements: height and vertical coordinate systems with Set and C
 
 ## Release blockers
 1. R-62 is **not met**, and the **Partly** must-requirements (R-05, R-22, R-63) need a fix or a user decision to accept them.
-2. [Licensing questions](11-LICENSING.md#questions-to-send) are unanswered.
+2. The [open licensing question](11-LICENSING.md#open-questions) about GPL and RhinoCommon is unanswered.
 3. No clean-machine install and no hands-on test.
 4. Licenses of code compiled into bundled binaries are unchecked ([notices](../THIRD_PARTY_NOTICES.md)).
 5. No 4-hour session has been run, and the long stress run predates the 2026-11-28 changes.

@@ -110,7 +110,7 @@ Core data types (plain Python, no host objects):
 - Dependencies (`pythonnet`, `clr_loader`, their dependencies, resolver DLLs) are pinned with recorded versions and hashes, and placed in a plugin-local `vendor/` or a user-profile folder added to `sys.path`. Nothing goes into Program Files (R-65).
 - RhinoCommon is **not** redistributed; it loads from the installed Rhino.
 - Distribution: plugin ZIP during development; final [setup `.exe`](10-INSTALLER.md).
-- Check licenses of all vendored files and the plugin's own license before release (QGIS plugin repository rules, GPL compatibility with proprietary Rhino: V-11).
+- Check licences of all vendored files before release (see [11](11-LICENSING.md): V-11).
 
 ## Errors and logging
 - Log to the QGIS message log and a rotating file in the QGIS profile.

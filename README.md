@@ -1,32 +1,126 @@
+<div align="center">
+
 # Rhino.Inside.QGIS
 
-**Rhino 8 and Grasshopper running inside QGIS, with a live two-way link.** Draw in Rhino and it appears on the map with its attributes; edit in QGIS and Rhino follows. Windows only.
+**Rhino 8 and Grasshopper inside QGIS, linked live in both directions.**
 
-> **Status: test build 0.1.0.** Checked by automated tests; broad hands-on testing is still to come, and it is [not release-ready](docs/13-TRACEABILITY.md#release-blockers). Keep backups.
+Draw in Rhino and it is on the map, with its attributes. Edit in QGIS and Rhino follows.
 
-![The QGIS Link panel docked in Rhino](docs/images/rhino-panel.png)
+Free and open source · Windows · QGIS 3.40 LTR · Rhino 8
 
-## What it does
-- **Live link:** Rhino geometry (points, curves, arcs, surfaces, Breps, meshes, SubD, blocks and more) and its key-value attributes, both ways, stored in an ordinary GeoPackage. 3D styling and layer looks travel with the file.
-- **Placed correctly:** any projected coordinate system, with an anchor that keeps the Rhino model near 0,0. QGIS coordinates were measured within 0.0001 mm up to 1,000 km out.
-- **In Rhino:** a docked panel to sync, place the model, edit object keys as a table, manage the key list, and review conflicts.
-- **Data in and out:** shapefile import (also without a link: each attribute becomes a Rhino key-value), rasters as positioned pictures or elevation rasters.
-- **Grasshopper:** components to read and write layers, a **Live Table** with a field calculator, shapefile and raster tools, **styling of QGIS layers** (fill, lines, points, colour by value, labels, 3D), and a **QGIS Samples** component with explained examples.
+[Install](#install) · [Quick start](#quick-start) · [Grasshopper](#grasshopper) · [User guide](docs/USER-GUIDE.md) · [FAQ](#faq)
 
-## Requirements
-Windows 10/11 (64-bit), QGIS 3.40 LTR, Rhino 8 (your own licence), .NET 8 Desktop Runtime. No Rhino files are part of this project.
+![The QGIS Link panel docked in Rhino: sync, object keys and the key list](docs/images/rhino-panel.png)
 
-## Install and start
-1. Close QGIS and Rhino and run `RhinoInsideQGIS-Setup-<version>.exe` (build it as below).
+</div>
 
-   ![Setup](docs/images/setup.png)
-2. In QGIS open the **Rhino.Inside** panel and press **Start Rhino**.
-3. In the **QGIS Link** panel in Rhino press **New link from this model**, or create the link in QGIS.
+> [!NOTE]
+> **Early test build (0.1.0).** It is checked by automated tests in real QGIS and Rhino, but has had little hands-on use so far. Keep backups of your work.
 
-The [user guide](docs/USER-GUIDE.md) covers everything else.
+## Why
+
+Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving between them by exporting files loses attributes, loses precision, and is out of date a minute later. Here both run in one program and share one set of objects.
+
+## What you get
+
+| | |
+|---|---|
+| 🔁 **Live two-way link** | Points, curves, arcs, surfaces, Breps, meshes, SubD, blocks and more. Keys added, changed or deleted on one side show on the other. |
+| 📍 **Correct placement** | Any projected coordinate system, with an anchor that keeps your model near 0,0. QGIS coordinates were measured within 0.0001 mm up to 1,000 km out. |
+| 🧱 **Nothing flattened away** | The exact Rhino geometry is stored with every feature, next to a shape QGIS can draw, query and analyse. |
+| 🗂️ **An ordinary GeoPackage** | Open it in any QGIS project: layers, styles and 3D come along. |
+| 🪟 **Panels on both sides** | A QGIS dock, and a docked Rhino panel with a key/value table, key list, layers and conflict review. |
+| 📥 **Data in and out** | Shapefiles into the link or straight into Rhino with attributes as key-values. Rasters as placed pictures or elevation grids. |
+| 🦗 **Grasshopper** | 35 components, an editable table with a field calculator, QGIS layer styling, and built-in examples. |
+
+## Install
+
+**You need:** Windows 10 or 11 (64-bit), [QGIS 3.40 LTR](https://qgis.org/download/), Rhino 8 with your own Rhino licence, and the .NET 8 Desktop Runtime. This project contains no Rhino files.
+
+1. Get `RhinoInsideQGIS-Setup-<version>.exe` (for now, [build it from source](#build-from-source)).
+2. Close QGIS and Rhino, then run it. No administrator rights are needed.
+
+<div align="center"><img src="docs/images/setup.png" alt="The setup window: welcome, components and finish" width="900"></div>
+
+The setup program is not code-signed yet, so Windows may warn you before it runs. It installs for your account only and comes with an uninstaller.
+
+## Quick start
+
+1. In QGIS, open the **Rhino.Inside** panel and press **Start Rhino**.
+2. In Rhino's **QGIS Link** panel, press **New link from this model**. Choose a coordinate system and where the model's 0,0 is.
+3. Draw. Objects and their key-values appear in QGIS while the link is live.
+4. Edit a value in the QGIS attribute table and watch it change in Rhino.
+
+### What syncs, and who may edit it
+
+| Object | In QGIS you can |
+|---|---|
+| Points, lines, polylines, arcs, level planar polygons | edit attributes **and** shape |
+| Surfaces, Breps, meshes, SubD, free-form curves, blocks and other Rhino types | edit attributes; the shape is edited in Rhino |
+
+Details for every type: [geometry](docs/03-GEOMETRY.md) and [attributes](docs/04-ATTRIBUTES.md).
+
+## Grasshopper
+
+Open Grasshopper **from QGIS**, then place **QGIS Samples** and right-click it: each example is built on your canvas with an explanation.
+
+| Group | Components |
+|---|---|
+| Layers | Query Layers, Add Layer, Layer Style Info, Shapefile |
+| Features | Query Features, **QGIS Reference** (keeps hold of objects you pick), Feature Identity, Add Features, Delete Features, Filter Features, Select in QGIS |
+| Attributes | **Live Table** (edit, sort, field calculator), Attribute Table, Write Attribute Table, Get Attributes, Set Attribute, Define Attribute, Attribute List |
+| Style | Layer Style, Colour by Value, Colour From Key, Layer Labels, Layer 3D Style |
+| Rasters | Raster to Rhino, Geometry to Raster, DEM to Mesh, Raster Sample |
+| Coordinates and document | Map to Model, Model to Map, Convert Coordinates, Link Info, Active Extent |
+| Saving | Preview Changes, Save QGIS Edits |
+
+Components that write show a preview until **Apply** is on. Apply puts changes into QGIS; *Save after writing* or *Save QGIS Edits* keeps them in the file.
+
+## How it works
+
+Rhino is hosted inside the QGIS process ([Rhino.Inside](https://www.rhino3d.com/inside/)). Each linked object is **one QGIS feature with two forms**:
+
+- the **exact Rhino geometry**, stored in a field, which rebuilds the object in Rhino;
+- a **GIS shape** made from it (point, line or polygon with heights), used for display, selection and spatial analysis.
+
+Sync compares both sides with what they looked like at the last sync, so changes travel the right way and real conflicts are shown to you instead of being overwritten. More: [overview](docs/00-OVERVIEW.md), [architecture](docs/02-ARCHITECTURE.md), [sync](docs/05-SYNC.md).
+
+## FAQ
+
+<details>
+<summary><b>Why are my NURBS curves and surfaces shown as segments or faces?</b></summary>
+
+QGIS 3.40 draws and processes geometry made of points, straight segments and circular arcs. A plugin cannot add a new geometry type that QGIS's drawing, snapping, analysis and file formats understand; those types are built into QGIS itself. So the exact NURBS geometry is kept inside the feature, untouched, and QGIS gets a copy that follows it closely. Arcs and circles stay true curves, and the curve accuracy can be set in millimetres.
+
+A bundled NURBS evaluator could draw smoother pictures, but the rest of QGIS would still see segments. QGIS 4.0 adds a NURBS **curve** class ([QgsNurbsCurve](https://api.qgis.org/api/classQgsNurbsCurve.html)). This plugin targets 3.40 and does not use it yet, we have not confirmed that such curves survive saving to a GeoPackage, and the documentation read does not mention NURBS surfaces.
+</details>
+
+<details>
+<summary><b>Can I share the GeoPackage with someone without Rhino?</b></summary>
+
+Yes. They see ordinary layers with attributes, styles and 3D. The stored Rhino geometry is simply ignored. Save your QGIS edits first.
+</details>
+
+<details>
+<summary><b>My model is far from 0,0 and Rhino looks glitchy.</b></summary>
+
+Use **Place model on map** and keep the map positions: Rhino's 0,0 moves to your site, and coordinates stay exact.
+</details>
+
+More in the [troubleshooting section](docs/USER-GUIDE.md#troubleshooting).
+
+## Known limits
+
+- Windows only. One link and one Rhino document at a time.
+- Rhino runs on the same thread as QGIS, so long operations pause both. On a 14,400-object model a new link took about 30 s and a live edit about 0.4 s.
+- The cause of one QGIS crash seen during hands-on use is still unknown.
+- Importing shapefiles through Rhino needs Rhino to be opened from QGIS.
+
+Current figures and the full list: [user guide](docs/USER-GUIDE.md#known-limits) and [requirement status](docs/13-TRACEABILITY.md).
 
 ## Build from source
-Needs QGIS 3.40, Rhino 8 and the .NET 8 SDK. The bundled Python packages go in `vendor/site` ([versions](spikes/requirements-m1.txt)).
+
+Needs QGIS 3.40, Rhino 8 and the .NET 8 SDK. The bundled Python packages go in `vendor/site` ([versions](spikes/requirements-m1.txt)). Run in order:
 
 ```powershell
 dotnet build dotnet/RhinoQgis.Rhino/RhinoQgis.Rhino.csproj -c Release
@@ -41,78 +135,36 @@ python tools/build_zip.py
 python tools/build_installer.py
 ```
 
-## Tests
+### Tests
+
 ```powershell
 python -m unittest discover -s tests/unit -t .
 ```
-End-to-end suites (`tests/e2e`) drive a real QGIS with a hosted Rhino, one suite per run: `python spikes/m1_run_cycles.py 1 <new-empty-folder> g22`. Close QGIS first.
+
+The suites in `tests/e2e` drive a real QGIS with Rhino inside it, one per run, with QGIS closed beforehand:
+
+```powershell
+python spikes/m1_run_cycles.py 1 C:\temp\rq-test-profile g23
+```
+
+## Project layout
+
+| Folder | Contents |
+|---|---|
+| `rhino_inside_qgis/` | the QGIS plugin: `core/` (sync logic, plain Python), `qgis_adapter/`, `rhino_adapter/`, `app/`, `ui_qgis/` |
+| `dotnet/` | the Rhino panel plug-in and the Grasshopper components (C#) |
+| `installer/`, `tools/` | the setup program and build scripts |
+| `docs/` | specifications and the [user guide](docs/USER-GUIDE.md) |
+| `tests/` | unit and end-to-end tests |
+
+**Documents:** [overview](docs/00-OVERVIEW.md) · [requirements](docs/01-REQUIREMENTS.md) · [architecture](docs/02-ARCHITECTURE.md) · [geometry](docs/03-GEOMETRY.md) · [attributes](docs/04-ATTRIBUTES.md) · [sync](docs/05-SYNC.md) · [interfaces](docs/06-UI.md) · [milestones](docs/07-MILESTONES.md) · [verification](docs/08-VERIFICATION.md) · [Grasshopper](docs/09-GRASSHOPPER.md) · [installer](docs/10-INSTALLER.md) · [licensing](docs/11-LICENSING.md) · [status](docs/13-TRACEABILITY.md)
+
+## Contributing
+
+Bug reports and ideas are welcome as issues. Say what you clicked, what you expected and what happened; *Issues → Export diagnostics* makes a report without your geometry or attribute values. For code, keep `core/` free of QGIS and Rhino imports and add a test.
 
 ## Licence
-See [LICENSE](LICENSE). Third-party parts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Rhino and Grasshopper are products of Robert McNeel & Associates; QGIS is a project of QGIS.org. This project is not affiliated with either.
 
-## Documents
+Free and open source under [GPL-3.0](LICENSE). Third-party parts are listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md); more in [licensing](docs/11-LICENSING.md).
 
-| Document | Contents |
-|---|---|
-| [01 Requirements](docs/01-REQUIREMENTS.md) | Scope, requirements, non-goals |
-| [02 Architecture](docs/02-ARCHITECTURE.md) | Hosting, bridge, modules, interfaces |
-| [03 Geometry](docs/03-GEOMETRY.md) | Dual representation and per-type matrix |
-| [04 Attributes](docs/04-ATTRIBUTES.md) | Key-value model and attribute list |
-| [05 Sync](docs/05-SYNC.md) | Storage schema, identity, events, conflicts |
-| [06 UI](docs/06-UI.md) | QGIS dock and Rhino panel |
-| [07 Milestones](docs/07-MILESTONES.md) | Build order, acceptance tests, progress |
-| [08 Verification](docs/08-VERIFICATION.md) | Assumptions to prove, risks, fallbacks |
-| [09 Grasshopper](docs/09-GRASSHOPPER.md) | Components, tracking, attribute tables, Rhino.Inside.Revit patterns |
-| [10 Installer](docs/10-INSTALLER.md) | Final setup `.exe` (later) |
-| [11 Licensing](docs/11-LICENSING.md) | Sellability, GPL and McNeel terms |
-| [12 Market](docs/12-MARKET.md) | Alternatives, demand, validation |
-| [13 Traceability](docs/13-TRACEABILITY.md) | Status of every requirement, release blockers |
-| [User guide](docs/USER-GUIDE.md) | Using the plugin, troubleshooting |
-| [Third-party notices](THIRD_PARTY_NOTICES.md) | Dependency licenses |
-
-## The core idea
-
-QGIS has no native Brep or SubD geometry, and it cannot represent general NURBS surfaces. Converting these to GIS geometry loses information. So every linked object has two representations on **one QGIS feature**:
-
-1. **Native payload:** the exact Rhino geometry, serialized into a field. It rebuilds the object in Rhino.
-2. **GIS proxy:** an ordinary QGIS geometry (point, line or polygon, with Z) for display, selection, labelling and spatial analysis.
-
-Simple types (points, polylines, planar polygons) can be edited from either side. Complex types are **edited in Rhino**; QGIS shows the proxy and can edit the attributes. See [03](docs/03-GEOMETRY.md).
-
-## Decisions
-
-| ID | Decision | Reason | Revisit if |
-|---|---|---|---|
-| D-01 | Host Rhino in the QGIS process: CPython → pythonnet → .NET 8 → RhinoCommon | Revit-like experience | M1 or M2 fails (use fallback F-1) |
-| D-02 | Write our own host loader based on `rhinoinside` | The stock package starts Rhino without a window | The package gains a UI option |
-| D-03 | Native payload plus proxy on the same feature | Both share QGIS edit buffer, undo and commit | Payload size is unworkable (V-12) |
-| D-04 | GeoPackage is the supported linked store | Local file, BLOB fields, Z geometry, long field names | Another provider is requested |
-| D-05 | Our own UUID is the identity | QGIS feature IDs can change on commit; Rhino IDs can change on copy or import | never |
-| D-06 | Sync logic is pure Python, behind adapters | Testable without QGIS or Rhino; transport can be swapped | never |
-| D-07 | QGIS writes go through the edit buffer | User keeps undo and commit control | never |
-| D-08 | Projected CRS plus a stored local origin | Precision and correct units | Earth-anchor mode is added |
-| D-09 | QGIS UI in PyQt; Rhino UI in Eto, then a small C# plugin for docking | Early UI without a build step | V-08 shows a plugin is needed from the start |
-| D-10 | Grasshopper components in C#, going through the controller | Custom types, tracking, and one set of write rules | V-23 fails |
-| D-11 | Ship a setup `.exe` last | Package only a working product | never |
-
-## Glossary
-
-| Term | Meaning |
-|---|---|
-| Link | A saved connection between one GeoPackage and one Rhino document, with its settings |
-| Linked object | One Rhino object paired with one QGIS feature |
-| Native payload | Exact serialized Rhino geometry |
-| Proxy | Display geometry derived from the payload |
-| Class A / B / C | Editable both sides / editable in Rhino only / QGIS reference or unsupported ([03](docs/03-GEOMETRY.md)) |
-| Baseline | Hashes of both sides at the last successful sync |
-| Edit buffer | QGIS uncommitted layer changes |
-
-## References
-
-- [Rhino.Inside.Revit v1.0](https://www.rhino3d.com/inside/revit/1.0/): main inspiration for user experience and Grasshopper behavior ([09](docs/09-GRASSHOPPER.md)).
-- [Rhino.Inside-ArcGIS-Pro](https://github.com/nicoazel/Rhino.Inside-ArcGIS-Pro): experimental alpha, MIT. Only its README and add-in entry files were reviewed. We borrow: start Rhino on demand, separate core/GIS/Rhino/Grasshopper modules, layer pairing, stable IDs, preview before write, unload guards. Unlike QGIS, ArcGIS Pro is a .NET host.
-- [ArcRhino](https://github.com/nicoazel/ArcRhino): AECTech 2019 hackathon bridge between Rhino and ArcGIS Pro; moves GIS points, lines and polygons into Rhino with their data attached. Reference only: GitHub shows no licence (checked 2026-11-29), so none of its code is used. Only its description and README were read.
-- [rhino.inside-cpython](https://github.com/mcneel/rhino.inside-cpython) and [PyPI](https://pypi.org/project/rhinoinside/): 0.8.2 (June 2025) in the copy read; Windows, 64-bit.
-- [RhinoCore API](https://developer.rhino3d.com/api/rhinocommon/type/rhino.runtime.inprocess.rhinocore/)
-- [McNeel: Rhino.Inside QGIS thread](https://discourse.mcneel.com/t/rhino-inside-qgis/108198): no working result.
-- [McNeel: Rhino.Inside for Rhino 8](https://discourse.mcneel.com/t/rhino-inside-for-rhino-8-and-wip/205360)
+Rhino and Grasshopper are products of Robert McNeel & Associates. QGIS is a project of QGIS.org. This project is independent and not affiliated with either.

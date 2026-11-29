@@ -1,7 +1,7 @@
 """Plain data exchanged between the sync core and the two sides.
 
-Nothing here may hold a QGIS, Qt or Rhino object (see docs/11-LICENSING.md,
-sellability rules): every value must stay serializable.
+Nothing here may hold a QGIS, Qt or Rhino object (see docs/11-LICENSING.md):
+every value must stay serializable.
 """
 from dataclasses import dataclass, field
 from enum import Enum

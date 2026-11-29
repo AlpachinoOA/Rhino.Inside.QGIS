@@ -16,7 +16,7 @@ Nothing below is proven. Record each result with date, versions and evidence.
 | V-08 | Grasshopper, its Python components and a Python-built Eto form work with QGIS owning CPython | M2/M3 | limit components, or bring the C# plugin forward | 2026-11-28, QGIS desktop, automated: Grasshopper editor opened, a code-built definition solved 2+3=5 (94 libraries listed) and an Eto form showed. Grasshopper Python/ScriptEditor components untested. Hands-on: not tested (deferred to the final test) |
 | V-09 | Serialization preserves every type, notably SubD, extrusion, instances; compatibility across Rhino service releases | M5 | use the other candidate or File3dm | 2026-11-28 (M5): ToJSON keeps all 20 tested types, including SubD creases and extrusions, and geometry user text. Compatibility across Rhino service releases untested |
 | V-10 | QGIS curve types plus GeoPackage keep Z arcs well enough for exact round trip | M5 | keep arcs Class B | |
-| V-11 | Rhino license and terms allow this use; plugin licensing (QGIS GPL with proprietary RhinoCommon; plugin repository rules) | M1, M10 | **stop and ask the user**; may limit distribution | 2026-11-28 reviewed, **not resolved**: see [11](11-LICENSING.md). Whole-product closed source is not safe to assume; GPL with RhinoCommon needs legal advice. User chose to decide later and keep building |
+| V-11 | Rhino licence and terms allow this use; plugin licensing (GPL QGIS with RhinoCommon; plugin repository rules) | M1, M10 | **stop and ask the user**; may limit distribution | 2026-11-28 reviewed, **not resolved**. The project is GPL-3.0 (2026-11-29); GPL with RhinoCommon is still open: see [11](11-LICENSING.md#open-questions) |
 | V-12 | GeoPackage and QGIS stay responsive with large BLOB fields (edit buffer, attribute table, memory) | M5 | move payloads to a side table or compressed sidecar, with transaction design | 2026-11-28: 500 solids plus a 200k-face mesh gave a 31 MB GeoPackage; commit 0.8 s; unchanged preview of 500 solids 0.5–0.7 s; first pull about 27 s. Larger data and attribute-table use untested |
 | V-13 | Detect-and-restore of Class B geometry edits is reliable with QGIS undo | M5 | warn and block at commit | 2026-11-28: a moved solid proxy is detected, not sent, and restored on push. Interaction with QGIS undo untested |
 | V-14 | Which meshing/serialization work is safe off the main thread | M5 | stay on main thread, slice | 2026-11-28: not attempted; all work stays on the main thread |
@@ -69,7 +69,7 @@ After the live-step changes (`tests/e2e/g7_gui.py`, 10,000 objects × 5 keys): o
 |---|---|---|
 | Q-01 | Is Rhino-only shape editing for Brep, SubD, mesh and NURBS acceptable? | **Answered 2026-11-28: yes, accepted by user** |
 | Q-02 | Is a GeoPackage as the linked store acceptable, with PostGIS later? | yes |
-| Q-03 | Open source or private? Which license? | decide before release, after V-11 |
+| Q-03 | Open source or private? Which licence? | decided 2026-11-29: free and open source, GPL-3.0 |
 | Q-04 | Are Grasshopper components required for v1.0? | should (S) |
 | Q-05 | Which CRS, units and typical data sizes will you use? | metres, test with 10,000 features and 1M-face mesh |
 | Q-06 | New Rhino keys: ask first or auto-add? | ask |

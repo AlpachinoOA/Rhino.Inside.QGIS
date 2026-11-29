@@ -5,7 +5,7 @@ Update this after each work session. Status: `todo`, `doing`, `blocked`, `done`.
 
 | M | Name | Depends on | Status | Evidence / notes |
 |---|---|---|---|---|
-| M0 | Planning | | done | plan approved and planning ended 2026-11-28; license deferred (Q-03) |
+| M0 | Planning | | done | plan approved and planning ended 2026-11-28; licence chosen 2026-11-29 (Q-03) |
 | M1 | Headless host (gate) | M0 | done | technical gate passed 2026-11-28: 10/10 automated QGIS desktop cycles, clean temporary profile (`summary-20261128-140110.json`), plus 2 manual loads; wrong-path error tested standalone only. License review in [11](11-LICENSING.md); legal questions stay open |
 | M2 | Rhino UI and Grasshopper (gate) | M1 | done | automated checks 6/6 cycles passed 2026-11-28 (`summary-m2-20261128-141335.json`, `summary-m2-20261128-141505.json`); **hands-on test not done**, deferred by user to the end; plugin reload moved to M3 |
 | M3 | Skeleton and UI shells | M2 | done | 4/4 end-to-end runs from the ZIP on new profiles (`summary-m3-20261128-142817.json`, `summary-m3-20261128-142951.json`); unit tests pass. CI file added but never run (no remote). The in-memory fake Side arrives with the M4 core |
@@ -50,7 +50,7 @@ Acceptance tests pass with evidence recorded here · listed `V-xx` results recor
 - [x] User approves scope and decisions D-01 to D-11 (2026-11-28)
 - [x] User ends planning mode (2026-11-28)
 - [x] Initialize Git; add `.gitignore` (no commit yet)
-- [ ] Choose license (deferred to before release, Q-03)
+- [x] Choose license: GPL-3.0 (2026-11-29, Q-03)
 
 ## M1 Headless host (gate) · R-01, R-04 · V-01..V-04, V-11
 Tasks:
@@ -171,7 +171,7 @@ Order:
 **Pass:** every row of the [reconciliation table](05-SYNC.md#reconciliation-open-resume-recover) tested; scripted soak of 1,000 random operations ends with both sides equal, no duplicates and an empty queue; latency recorded against R-60.
 
 ## M8 Full UI and Rhino plugin · R-40..R-43 · V-21
-Precondition met: the user chose to [stay in-process](11-LICENSING.md#business-options) (2026-11-28).
+Precondition met: the user chose to stay in-process (2026-11-28).
 
 Tasks: all QGIS tabs and the wizard; C# `RhinoQgis.rhp`, dock panel, commands, controller bridge; Rhino object and attribute editor; conflicts and issues in both; diagnostics export; usability pass.
 
@@ -209,7 +209,7 @@ Spec: [09](09-GRASSHOPPER.md). Order, each with its own check:
 ## M10 Hardening and release · R-61..R-65 · V-11, V-22
 Also: live-link speed on large links (R-60).
 Also: block instances (R-14, moved from M5), payload size reduction.
-Precondition: business model chosen and the [licensing questions](11-LICENSING.md#questions-to-send) answered.
+Precondition: the [open licensing questions](11-LICENSING.md#open-questions) reviewed.
 
 Tasks: performance profiling; large data; clean-machine install and uninstall; version compatibility matrix; user guide and troubleshooting; license notices; threat check on untrusted GeoPackages; release package; remaining S items.
 

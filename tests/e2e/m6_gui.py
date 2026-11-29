@@ -471,31 +471,17 @@ def interfaces():
     tab().filter_edit.setText("")
     expect(all(button.isEnabled() for button in tab().buttons.values()))
 
-    plugin().show_rhino_panel()
-    panel = plugin().rhino_panel
-    page = panel.selection_page
+    # the Rhino side's key editing goes through the bridge: tests/unit/test_bridge.py and m8
     doc().Objects.UnselectAll()
-    obj("alpha").Select(True)
-    obj("beta").Select(True)
-    page.refresh()
-    expect(page.info.Text.startswith("2 object") and ("height", None) in page.keys, f"{page.keys}")
-    page.key.Text, page.value.Text = "panel key", "from rhino"
-    page.set_value()
-    expect(text("alpha", "panel key") == "from rhino" and text("beta", "panel key") == "from rhino")
-    doc().Objects.UnselectAll()
+    for item in ("alpha", "beta"):
+        attributes = obj(item).Attributes.Duplicate()
+        attributes.SetUserString("panel key", "from rhino")
+        doc().Objects.ModifyAttributes(obj(item), attributes, True)
     transfer("pull")
     commit_all()
-    listing = panel.list_page
-    listing.refresh()
-    index = next(i for i, r in enumerate(listing.rows) if r.key == "panel key")
-    listing.list.SelectedIndex = index
-    listing._confirm = lambda *a, **k: True
-    listing.approve()
+    expect(control().attribute_apply("approve", attr_id=row("panel key").attr_id))
     expect(row("panel key").status == "active" and feature("beta")["panel key"] == "from rhino")
-    listing.refresh()
-    listing.list.SelectedIndex = next(i for i, r in enumerate(listing.rows) if r.key == "panel key")
-    listing.new_name.Text = "from panel"
-    listing.rename()
+    expect(control().attribute_apply("rename", attr_id=row("panel key").attr_id, new_key="from panel"))
     expect(text("beta", "from panel") == "from rhino" and feature("beta")["from panel"] == "from rhino")
     settled("after Rhino panel actions")
 

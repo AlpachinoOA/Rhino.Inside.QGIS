@@ -14,13 +14,13 @@ namespace RhinoQgis
     /// Tabs: Sync, Place (anchor and arcs), Object, Keys (attribute list), Layers, Review
     /// (conflicts and issues).</summary>
     [Guid("6b1f0a6e-2b3d-4d0e-9a6c-0f7a4c9b51d2")]
-    public class RqPanel : Panel
+    public partial class RqPanel : Panel
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         private const int SyncTab = 0, PlaceTab = 1, ObjectTab = 2, KeysTab = 3, LayersTab = 4, ReviewTab = 5;
         private const int AutomaticSelectionLimit = 200;
 
-        private readonly NavBar _nav = new NavBar("Sync", "Place", "Object", "Keys", "Layers", "Review");
+        private readonly NavBar _nav = new NavBar("Sync", "Place", "Objects", "Key list", "Layers", "Review");
         private readonly Panel _host = new Panel { BackgroundColor = Skin.Bg };
         private readonly Control[] _pages;
         private Control? _current;
@@ -51,28 +51,6 @@ namespace RhinoQgis
         private Control _secondGroup = null!, _turnRow = null!;
         private bool _anchorFilled;
         private readonly TextBox _arcTolerance = Skin.Input("mm");
-
-        // Object
-        private readonly Label _objectInfo = Skin.Value("Select objects in Rhino.");
-        private readonly RunList _values = new RunList(170);
-        private readonly TextBox _key = Skin.Input("key"), _value = Skin.Input("value");
-        private readonly List<(string Key, string Value, bool Varies)> _selected = new List<(string, string, bool)>();
-        private bool _selectionDirty = true;
-
-        // Keys
-        private readonly RunList _attributes = new RunList(190) { Multi = false };
-        private readonly Label _attributeInfo = Skin.Note();
-        private readonly TextBox _newName = Skin.Input("key name");
-        private readonly Pick _types = new Pick(), _layerChoice = new Pick(), _properties = new Pick();
-        private readonly Pick _keyDirection = new Pick("Both ways", "Rhino to QGIS", "QGIS to Rhino", "Not synced");
-        private static readonly string[] KeyDirections = { "both", "to_qgis", "to_rhino", "ignore" };
-        private readonly Pick _mergeInto = new Pick();
-        private readonly Seg _mergeWinner = new Seg("Keep target's", "Keep this one's");
-        private readonly TextBox _alias = Skin.Input("alias"), _unit = Skin.Input("unit"),
-            _default = Skin.Input("default"), _allowed = Skin.Input("permitted values, separated by ;");
-        private readonly Seg _required = new Seg("Optional", "Required");
-        private List<JsonElement> _rows = new List<JsonElement>();
-        private List<JsonElement> _mergeRows = new List<JsonElement>();
 
         // Layers
         private readonly Label _layers = Skin.Note("No link is open.");
@@ -143,8 +121,8 @@ namespace RhinoQgis
                 var reply = Bridge.Call("preview");
                 Actions.Tell(reply.Ok ? reply.Text("summary") : reply.Error);
             });
-            var push = Button("Push from QGIS", () => Actions.Transfer("push"));
-            var pull = Button("Pull to QGIS", () => Actions.Transfer("pull"));
+            var push = Button("QGIS → Rhino", () => Actions.Transfer("push"));
+            var pull = Button("Rhino → QGIS", () => Actions.Transfer("pull"));
             var close = Button("Close link", () => Actions.Run("close_link"));
             var history = Button("Sync history", ShowHistory);
             var fields = Button("Send new QGIS fields", () => Actions.Run("send_new_fields"));
@@ -158,8 +136,10 @@ namespace RhinoQgis
                 Skin.Header("Live link"), _live,
                 Skin.Field("Direction", _direction),
                 Skin.Field("Mirror selection", _selectionSync),
-                Skin.Header("By hand"), preview, Skin.Side(push, pull), fields,
+                Skin.Header("Sync once"), preview, Skin.Side(push, pull), fields,
                 Card(_summary), _useFile,
+                Skin.Header("Bring in data"),
+                Button("Import shapefile…", ImportShapefile),
                 Skin.Header("Link file"),
                 Skin.Side(Button("Open link…", Actions.OpenLink), close),
                 Skin.Side(Button("Show QGIS", () => Actions.Run("show_qgis")), history));
@@ -198,69 +178,6 @@ namespace RhinoQgis
                 Skin.Header("Arcs"),
                 Skin.Note("Turns segmented polylines back into true arcs. Corners stay corners."),
                 Skin.Field("Largest deviation (mm)", _arcTolerance), arcify);
-        }
-
-        private Control ObjectPage()
-        {
-            _readAgain = Button("Read this large selection", RefreshSelection);
-            _readAgain.Visible = false;
-            _values.SelectionChanged += (s, e) =>
-            {
-                var index = _values.SelectedIndex;
-                if (index < 0 || index >= _selected.Count) return;
-                _key.Text = _selected[index].Key;
-                _value.Text = _selected[index].Varies ? "" : _selected[index].Value;
-            };
-            var set = Button("Set on selection", () => SetValue(_value.Text));
-            var remove = Button("Remove", () => SetValue(null));
-            var select = Button("Select in QGIS", () => Actions.Run("select_in_qgis", new { zoom = false }));
-            var zoom = Button("Zoom in QGIS", () => Actions.Run("select_in_qgis", new { zoom = true }));
-            return PageOf(
-                Skin.Header("Selected objects"), _objectInfo, _values,
-                Skin.Side(_key, _value), Skin.Side(set, remove),
-                _readAgain,
-                Skin.Header("In QGIS"), Skin.Side(select, zoom));
-        }
-
-        private Control KeysPage()
-        {
-            _attributes.SelectionChanged += (s, e) => Guard(ShowAttribute);
-            var refresh = Button("Refresh list", RefreshAttributes);
-            var approve = Button("Approve", () => Change("approve", null));
-            var all = Button("Approve all", ApproveAll);
-            var rename = Button("Rename", () => Change("rename", row => new { attr_id = Id(row), new_key = _newName.Text }));
-            var delete = Button("Delete…", () => Change("delete", row => new { attr_id = Id(row), keep_data = false }));
-            var retype = Button("Change type", () => Change("retype", row => new { attr_id = Id(row), type = _types.Selected }));
-            var direction = Button("Set direction", () => Change("direction", row =>
-                new { attr_id = Id(row), direction = KeyDirections[_keyDirection.Index] }));
-            var merge = Button("Merge into", Merge);
-            var settings = Button("Save settings", () => Change("settings", row => new
-            {
-                attr_id = Id(row), alias = _alias.Text.Trim(), unit = _unit.Text.Trim(),
-                required = _required.Index == 1, @default = _default.Text,
-                allowed = string.Join("\n", _allowed.Text.Split(';').Select(v => v.Trim()).Where(v => v.Length > 0)),
-            }));
-            var add = Button("Add key", AddKey);
-            var property = Button("Show property", () =>
-            {
-                if (_layerChoice.Selected.Length == 0) { Actions.Tell("Refresh the list first."); return; }
-                Apply("add_property", new { table = _layerChoice.Selected, name = _properties.Selected });
-            });
-            Needs(refresh, approve, all, rename, delete, retype, direction, merge, settings, add, property);
-            return PageOf(
-                Skin.Header("Attribute list"), refresh, _attributes, _attributeInfo,
-                Skin.Side(approve, all, delete),
-                Skin.Header("Selected key"),
-                Skin.Side(_newName, rename), Skin.Side(_types, retype), Skin.Side(_keyDirection, direction),
-                Skin.Side(_mergeInto, merge), Skin.Field("When both have a value", _mergeWinner),
-                Skin.Header("Settings of the selected key"),
-                Skin.Side(_alias, _unit), _required, _default, _allowed, settings,
-                Skin.Header("Add to a layer"),
-                Skin.Field("Layer", _layerChoice),
-                Skin.Side(Skin.Note("New key: type its name above"), add),
-                Skin.Side(_properties, property),
-                Skin.Header("Export"),
-                Skin.Side(Button("List…", () => Export(false)), Button("Values…", () => Export(true))));
         }
 
         private Control LayersPage()
@@ -307,10 +224,9 @@ namespace RhinoQgis
                 RefreshLayers();
             });
             var refresh = Button("Refresh", RefreshLayers);
-            var import = Button("Import shapefile\u2026", ImportShapefile);
-            Needs(refresh, import, _layerDirection, _autoSave, move, unlink, add, accuracy);
+            Needs(refresh, _layerDirection, _autoSave, move, unlink, add, accuracy);
             return PageOf(
-                Skin.Header("Linked layers"), _layers, _layerList, refresh, import,
+                Skin.Header("Linked layers"), _layers, _layerList, refresh,
                 Skin.Field("Direction", _layerDirection),
                 Skin.Header("Change the link"),
                 _layerPath, Skin.Side(move, unlink), Skin.Side(_newFamily, add),
@@ -415,12 +331,8 @@ namespace RhinoQgis
 
         private void ImportShapefile()
         {
-            using var dialog = new OpenFileDialog { Title = "Import a shapefile into the link" };
-            dialog.Filters.Add(new FileFilter("Shapefile", ".shp"));
-            if (dialog.ShowDialog(Rhino.UI.RhinoEtoApp.MainWindow) != DialogResult.Ok) return;
-            var reply = Bridge.Call("import_shapefile", new { path = dialog.FileName });
-            Actions.Tell(reply.Ok ? Reply.TextOf(reply.Data, "report") : reply.Error);
-            RefreshLayers();
+            Actions.ImportShapefile();
+            if (Linked()) RefreshLayers();
         }
 
         private void ShowPage(int index)
@@ -431,7 +343,7 @@ namespace RhinoQgis
             ResizePage();
             if (!Bridge.Connected) return;
             if (index == PlaceTab && !_anchorFilled) FillAnchor();
-            if (index == KeysTab && _rows.Count == 0 && Linked()) RefreshAttributes();
+            if (index == KeysTab && Linked()) RefreshAttributes();
             if (index == LayersTab && Linked()) RefreshLayers();
             if (index == ObjectTab) _selectionDirty = true;
         }
@@ -539,111 +451,6 @@ namespace RhinoQgis
             if (!Actions.Ask(preview.Text("text") + "\n\nApply? Undo reverses it.", true)) return;
             var done = Bridge.Call("arcify", new { tolerance, apply = true });
             Actions.Tell(done.Ok ? done.Text("text") : done.Error);
-        }
-
-        // -- Object -------------------------------------------------------------------
-        private void RefreshSelection()
-        {
-            var reply = Bridge.Call("selection");
-            _selected.Clear();
-            if (!reply.Ok) { _objectInfo.Text = reply.Error; _values.SetItems(new string[0]); return; }
-            _objectInfo.Text = $"{reply.Text("count")} object(s) selected\n{reply.Text("info")}";
-            foreach (var item in reply.Data.GetProperty("values").EnumerateArray())
-                _selected.Add((Reply.TextOf(item, "key"), Reply.TextOf(item, "value"), item.GetProperty("varies").GetBoolean()));
-            _values.SetItems(_selected.Select(v => $"{v.Key} = {(v.Varies ? "*varies*" : v.Value)}"));
-        }
-
-        private void SetValue(string? value)
-        {
-            if (_key.Text.Length == 0) return;
-            if (Actions.Run("set_selection_text", new { key = _key.Text, value })) RefreshSelection();
-        }
-
-        // -- Keys ---------------------------------------------------------------------
-        private void RefreshAttributes()
-        {
-            var reply = Bridge.Call("attributes");
-            if (!reply.Ok) { Actions.Tell(reply.Error); return; }
-            _rows = reply.Data.GetProperty("rows").EnumerateArray().Select(r => r.Clone()).ToList();
-            _attributes.SetItems(_rows.Select(row =>
-            {
-                var status = Reply.TextOf(row, "direction") == "ignore" ? "ignored" : Reply.TextOf(row, "status");
-                return $"{Reply.TextOf(row, "label")}  ({Reply.TextOf(row, "table")}, {Reply.TextOf(row, "type")}, " +
-                       $"{status}, {Reply.TextOf(row, "count")} obj.)";
-            }));
-            var layers = Bridge.Call("layers");
-            if (layers.Ok)
-                _layerChoice.SetOptions(layers.Data.GetProperty("layers").EnumerateArray().Select(l => Reply.TextOf(l, "table")));
-        }
-
-        private void ShowAttribute()
-        {
-            var index = _attributes.SelectedIndex;
-            if (index < 0 || index >= _rows.Count) { _attributeInfo.Text = ""; return; }
-            var row = _rows[index];
-            _attributeInfo.Text = $"Examples: {Reply.TextOf(row, "samples")}\nDistinct {Reply.TextOf(row, "distinct")}, " +
-                $"invalid {Reply.TextOf(row, "invalid")}, suggested {Reply.TextOf(row, "suggested")}. {Reply.TextOf(row, "description")}";
-            _types.SetSilently(Math.Max(0, _types.Options.ToList().IndexOf(Reply.TextOf(row, "type"))));
-            _keyDirection.SetSilently(Math.Max(0, Array.IndexOf(KeyDirections, Reply.TextOf(row, "direction"))));
-            _alias.Text = Reply.TextOf(row, "alias");
-            _unit.Text = Reply.TextOf(row, "unit");
-            _default.Text = Reply.TextOf(row, "default");
-            _allowed.Text = Reply.TextOf(row, "allowed").Replace("\n", "; ");
-            _required.SetSilently(Reply.TextOf(row, "required").Equals("true", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
-            _mergeRows = _rows.Where(r => Reply.TextOf(r, "table") == Reply.TextOf(row, "table") && Id(r) != Id(row)).ToList();
-            _mergeInto.SetOptions(_mergeRows.Select(r => Reply.TextOf(r, "label")));
-        }
-
-        private static string Id(JsonElement row) => Reply.TextOf(row, "attr_id");
-
-        private void Change(string action, Func<JsonElement, object>? arguments)
-        {
-            var index = _attributes.SelectedIndex;
-            if (index < 0 || index >= _rows.Count) { Actions.Tell("Select an attribute first."); return; }
-            var row = _rows[index];
-            Apply(action, arguments == null ? new { attr_id = Id(row) } : arguments(row));
-        }
-
-        private void Merge()
-        {
-            var target = _mergeInto.Index;
-            if (target < 0 || target >= _mergeRows.Count) { Actions.Tell("Select a key, then the key to merge it into."); return; }
-            var into = Id(_mergeRows[target]);
-            Change("merge", row => new { attr_id = Id(row), into, winner = _mergeWinner.Index == 0 ? "target" : "source" });
-        }
-
-        private void AddKey()
-        {
-            if (_layerChoice.Selected.Length == 0 || _newName.Text.Length == 0)
-            {
-                Actions.Tell("Refresh the list, then choose a layer and type a key name.");
-                return;
-            }
-            Apply("add", new { table = _layerChoice.Selected, key = _newName.Text, type = _types.Selected });
-        }
-
-        private void Apply(string action, object args)
-        {
-            var preview = Bridge.Call("attribute_preview", new { action, args });
-            if (!preview.Ok) { Actions.Tell(preview.Error); return; }
-            if (preview.Flag("blocked")) { Actions.Tell(preview.Text("text")); return; }
-            if (!Actions.Ask(preview.Text("text") + "\n\nA backup is made first. Continue?",
-                    preview.Flag("destructive"))) return;
-            Actions.Run("attribute_apply", new { action, args });
-            RefreshAttributes();
-        }
-
-        private void ApproveAll()
-        {
-            if (!Actions.Ask("Approve every pending attribute? New keys become text fields.")) return;
-            Actions.Run("approve_all");
-            RefreshAttributes();
-        }
-
-        private void Export(bool values)
-        {
-            var path = Actions.AskSavePath("Export CSV", values ? "values.csv" : "attributes.csv", ".csv", "CSV");
-            if (path != null) Actions.Run("export", new { path, values });
         }
 
         // -- Layers --------------------------------------------------------------------

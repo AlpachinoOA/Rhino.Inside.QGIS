@@ -373,6 +373,41 @@ class Controller:
 
         return self._link_action("Add a layer", run)
 
+    def import_into_rhino(self, paths):
+        """"Import shapefile" as the Rhino side offers it. With a link open the file joins
+        the link; without one its features simply become Rhino objects with their keys."""
+        if self._link is not None:
+            return self.import_shapefiles(paths)
+        done = []
+
+        def run():
+            if not self._state.is_running:
+                raise HostError("W_NOT_RUNNING", "Rhino is not running.")
+            for path in paths:
+                with self._busy("Importing the shapefile"):
+                    done.append(self._links.shapefile_to_rhino(path))
+                for problem in done[-1]["problems"][:50]:
+                    self.report(Issue(Severity.WARNING, "W_IMPORT", problem))
+
+        self._link_action("Import shapefile", run)
+        if not done:
+            return None
+        report = "\n\n".join(result["report"] for result in done)
+        self._set(link_summary=done[-1]["report"].split("\n")[0])
+        return {"report": report, "features": sum(r["features"] for r in done),
+                "problems": [p for r in done for p in r["problems"]]}
+
+    def rhino_encode(self, geometry) -> bytes:
+        """Rhino geometry in the stored form that Grasshopper decodes."""
+        return self._links.encode(geometry)
+
+    def read_shapefile(self, path, limit=None):
+        """The features of a file as Rhino geometry and values, placed as an import would
+        place them. Changes nothing. Raises when it cannot be read."""
+        if not self._state.is_running:
+            raise HostError("W_NOT_RUNNING", "Rhino is not running.")
+        return self._links.read_shapefile(self._link, path, limit)[0]
+
     def import_shapefiles(self, paths, send=True):
         """Brings .shp files into the open link and, with ``send``, on into Rhino.
         Returns {"tables", "features", "report"}, or None after reporting the problem."""
@@ -413,6 +448,10 @@ class Controller:
             self.report(issue)
         done["report"] = (f"Imported {', '.join(done['tables'])}: {done['features']:,} feature(s)."
                           + (" They are in Rhino." if sent else " Use Push to send them to Rhino."))
+        skipped = [issue.message for issue in warnings if issue.code != "W_FAR_FROM_ORIGIN"]
+        if skipped:
+            done["report"] += "\nNot everything was imported:\n" + "\n".join(f"  {m}" for m in skipped[:20])
+        done["problems"] = skipped
         if done.get("far"):
             done["report"] += (f" {', '.join(done['far'])} lies far from Rhino's 0,0; see the Issues list "
                                "for how to bring the model close.")

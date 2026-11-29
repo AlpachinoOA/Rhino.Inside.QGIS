@@ -22,6 +22,44 @@ class GhExtras:
         box = change.transformBoundingBox(canvas.extent())
         return (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
 
+    def calculate(self, table, expression, fids):
+        """{feature id: result as text, or None} of a QGIS expression, as the field
+        calculator would work it out. Raises when the expression is wrong."""
+        from qgis.core import QgsExpression
+
+        from .values import is_null, to_text
+
+        layer = self._layer(table)
+        parsed = QgsExpression(expression)
+        if parsed.hasParserError():
+            raise ValueError(f"The expression is not valid: {parsed.parserErrorString()}")
+        context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
+        parsed.prepare(context)
+        request = QgsFeatureRequest()
+        request.setFilterFids(list(fids))
+        result = {}
+        for number, feature in enumerate(layer.getFeatures(request), start=1):
+            context.setFeature(feature)
+            context.lastScope().setVariable("row_number", number)
+            value = parsed.evaluate(context)
+            if parsed.hasEvalError():
+                raise ValueError(f"The expression failed: {parsed.evalErrorString()}")
+            result[feature.id()] = None if value is None or is_null(value) else str(to_text(value))
+        return result
+
+    def style(self, table, kind, **options):
+        """``kind``: symbol, by_value, by_field, labels or three_d (see styling)."""
+        from . import file_styles, styling
+
+        layer = self._layer(table)
+        actions = {"symbol": styling.set_style, "by_value": styling.colour_by,
+                   "by_field": styling.colour_from_field, "labels": styling.set_labels,
+                   "three_d": styling.set_3d}
+        result = actions[kind](layer, **options)
+        if layer.source().startswith(self.path):  # the look travels with the link file
+            file_styles.store(self.path, table, layer)
+        return result
+
     def symbol_colors(self, table, fids):
         """{feature id: "#rrggbb" of the symbol QGIS draws it with, or ""}."""
         layer = self._layer(table)

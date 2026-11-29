@@ -115,6 +115,13 @@ namespace RhinoQgis.GH
             return panel;
         }
 
+        public GH_ColourSwatch Swatch(string name, Color colour, float x, float y)
+        {
+            var swatch = Add(new GH_ColourSwatch { NickName = name }, x, y);
+            swatch.SwatchColour = colour;
+            return swatch;
+        }
+
         public GH_BooleanToggle Toggle(string name, float x, float y) =>
             Add(new GH_BooleanToggle { NickName = name, Value = false }, x, y);
 
@@ -196,6 +203,53 @@ namespace RhinoQgis.GH
                     SampleCanvas.Wire(SampleCanvas.Out(table, 2), writer, 3);
                     SampleCanvas.Wire(apply, writer, 4);
                 }),
+            Of("2 · Attributes", "Field calculator",
+                "Double-click Live Table, then press 'Field calculator'.\n"
+                + "Choose where the result goes (or a new column), type a QGIS expression such as \"floors\" * 3.2, "
+                + "press Preview to check it, then OK. Select rows first to calculate only those.", c =>
+                {
+                    var name = c.Panel(LayerHint, "Layer", 370, 60);
+                    var table = c.Component<LiveTable>(620, 90);
+                    SampleCanvas.Wire(name, table, 0);
+                }),
+            Of("6 · Styling in QGIS", "Colours, lines and points of a layer",
+                "1  Type a layer name.\n2  Switch Apply on.\n3  Change the colour swatches or the width: QGIS follows "
+                + "at once. Add sliders or panels to the other inputs (line type, hatch, point shape, opacity). "
+                + "Only the look changes, never the data.", c =>
+                {
+                    var name = c.Panel(LayerHint, "Layer", 370, 40);
+                    var fill = c.Swatch("Fill", System.Drawing.Color.FromArgb(200, 240, 160, 60), 400, 100);
+                    var line = c.Swatch("Outline", System.Drawing.Color.FromArgb(255, 90, 50, 20), 400, 135);
+                    var width = c.Panel("0.4", "Width", 370, 170);
+                    var apply = c.Toggle("Apply", 400, 240);
+                    var style = c.Component<LayerStyle>(650, 140);
+                    SampleCanvas.Wire(name, style, 0);
+                    SampleCanvas.Wire(fill, style, 1);
+                    SampleCanvas.Wire(line, style, 2);
+                    SampleCanvas.Wire(width, style, 3);
+                    SampleCanvas.Wire(apply, style, 10);
+                    c.Show(SampleCanvas.Out(style, 0), "Report", 800, 100);
+                }),
+            Of("6 · Styling in QGIS", "Colour a layer by its values",
+                "Type a layer and a key. With Classes 0 every value gets its own colour; give a number such as 5 to "
+                + "shade a numeric key in steps. Switch Apply on. Labels and 3D height work the same way with the two "
+                + "components below.", c =>
+                {
+                    var name = c.Panel(LayerHint, "Layer", 370, 40);
+                    var key = c.Panel("name_of_a_key", "Key", 370, 100);
+                    var classes = c.Panel("0", "Classes", 370, 160);
+                    var apply = c.Toggle("Apply", 400, 230);
+                    var colour = c.Component<ColourByValue>(640, 90);
+                    SampleCanvas.Wire(name, colour, 0);
+                    SampleCanvas.Wire(key, colour, 1);
+                    SampleCanvas.Wire(classes, colour, 3);
+                    SampleCanvas.Wire(apply, colour, 4);
+                    var labels = c.Component<LayerLabels>(640, 210);
+                    SampleCanvas.Wire(name, labels, 0);
+                    SampleCanvas.Wire(key, labels, 1);
+                    var extrude = c.Component<Layer3DStyle>(640, 320);
+                    SampleCanvas.Wire(name, extrude, 0);
+                }),
             Of("3 · Geometry", "Add geometry to a layer",
                 "Connect points, curves or surfaces to G (right-click G, Set Multiple Geometries). Type the name of "
                 + "a linked layer that holds that kind of shape, then switch Apply on. Re-running updates the same "
@@ -258,20 +312,27 @@ namespace RhinoQgis.GH
                     SampleCanvas.Wire(run, make, 3);
                     c.Show(SampleCanvas.Out(make, 0), "Report", 780, 60);
                 }),
-            Of("5 · Files", "Import a shapefile",
-                "Paste the full path of a .shp file (its .prj, .shx and .dbf must be beside it) and switch Run on. "
-                + "It becomes a new linked layer, converted to the link's coordinate system, and appears in Rhino.", c =>
+            Of("5 · Files", "Read or import a shapefile",
+                "1  Paste the full path of a .shp file into the File panel. Its shapes (G), attribute names (K) and "
+                + "values (V, one branch per feature) come out at once; nothing is changed yet.\n"
+                + "2  Switch Import on to bring it in. With a link open it becomes a linked layer; without one, "
+                + "Rhino objects with the values as key-value pairs.", c =>
                 {
                     var path = c.Panel("C:\\path\\to\\file.shp", "File", 370, 50, 220);
-                    var run = c.Toggle("Run", 400, 120);
+                    var run = c.Toggle("Import", 400, 120);
                     var load = c.Component<ImportShapefile>(660, 90);
                     SampleCanvas.Wire(path, load, 0);
                     SampleCanvas.Wire(run, load, 1);
-                    c.Show(SampleCanvas.Out(load, 0), "Report", 820, 50);
+                    c.Show(SampleCanvas.Out(load, 1), "Keys", 820, 20);
+                    c.Show(SampleCanvas.Out(load, 2), "Values", 820, 140);
+                    c.Show(SampleCanvas.Out(load, 4), "Report", 820, 260);
                 }),
             Of("5 · Files", "Preview and save QGIS edits",
-                "What Grasshopper writes waits in QGIS's edit buffer. Preview Changes shows what a sync would do; "
-                + "Commit saves the edits of the linked layers when Run turns on.", c =>
+                "Writing has two steps, as in QGIS itself.\n"
+                + "Apply (on the writing components) puts changes INTO QGIS. You see them and can undo them, but they "
+                + "are not in the file yet.\n"
+                + "Save QGIS Edits KEEPS them: switch Run on. (Or tick 'Save after writing' on a writer.)\n"
+                + "Preview Changes shows what is still waiting to travel between QGIS and Rhino.", c =>
                 {
                     var preview = c.Component<PreviewChanges>(430, 50);
                     c.Show(SampleCanvas.Out(preview, 0), "Waiting", 580, 0);

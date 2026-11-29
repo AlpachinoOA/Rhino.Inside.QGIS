@@ -61,6 +61,29 @@ class LinkFactory:
 
         return mapping.import_file(link, path, issues)
 
+    def read_shapefile(self, link, path, limit=None):
+        """(Reading, placement to remember). ``link`` may be None."""
+        from . import shapefile
+        from .rhino_adapter.side import active_document, metres_per_unit
+
+        document = active_document()
+        return shapefile.read(path, document, metres_per_unit(document), link,
+                              **({} if limit is None else {"limit": limit}))
+
+    def encode(self, geometry):
+        from .rhino_adapter import native
+        from .rhino_adapter.side import active_document
+
+        return native.serialize(geometry, active_document())
+
+    def shapefile_to_rhino(self, path):
+        """The import that needs no link."""
+        from . import shapefile
+        from .rhino_adapter.side import active_document
+
+        reading, remember = self.read_shapefile(None, path)
+        return shapefile.add_to_rhino(reading, active_document(), remember)
+
     def distance_from_origin(self, link, table):
         from . import mapping
 

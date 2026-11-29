@@ -4,6 +4,8 @@ Packs the plugin ZIP and the Rhino package (a .yak holding the .rhp and .gha) in
 small .NET Framework program, compiled with the C# compiler that ships with Windows,
 so nothing is downloaded. See docs/10-INSTALLER.md.
 """
+import struct
+import math
 import configparser
 import hashlib
 import os
@@ -71,6 +73,38 @@ def product_source(version, package_file):
         "}")
 
 
+def write_icon(path):
+    """The setup program's icon (two linked rings on green), made here so that the
+    repository holds no image file. A 48 x 48 uncompressed .ico image."""
+    size = 48
+
+    def cover(distance):  # smooth edge: how much of a pixel lies inside
+        return max(0.0, min(1.0, 0.5 - distance))
+
+    def blend(under, over, amount):
+        return tuple(round(u + (o - u) * amount) for u, o in zip(under, over))
+
+    rows = []
+    for y in range(size):
+        row = bytearray()
+        for x in range(size):
+            u, v = (x + 0.5) * 32 / size, (y + 0.5) * 32 / size
+            disc = cover((math.hypot(u - 16, v - 16) - 15.7) * size / 32)
+            colour = (88, 150, 50)
+            for (cx, cy), ink in (((12.5, 16.5), (255, 255, 255)), ((19.5, 15.5), (240, 196, 84))):
+                ring = cover((abs(math.hypot(u - cx, v - cy) - 6.5) - 1.5) * size / 32)
+                colour = blend(colour, ink, ring)
+            red, green, blue = colour
+            row += bytes((blue, green, red, round(255 * disc)))
+        rows.append(bytes(row))
+    pixels = b"".join(reversed(rows))  # bitmaps run bottom up
+    mask = bytes(((size + 31) // 32) * 4 * size)
+    header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, len(pixels), 0, 0, 0, 0)
+    image = header + pixels + mask
+    entry = struct.pack("<BBBBHHII", size, size, 0, 0, 1, 32, len(image), 22)
+    path.write_bytes(struct.pack("<HHH", 0, 1, 1) + entry + image)
+
+
 def main():
     if "--use-existing-zip" not in sys.argv:
         subprocess.run([sys.executable, str(ROOT / "tools" / "build_zip.py")], check=True)
@@ -89,12 +123,14 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         yak = build_rhino_package(folder, version)
         print(f"Rhino package: {yak.name}")
+        icon = pathlib.Path(folder) / "app.ico"
+        write_icon(icon)
         product = pathlib.Path(folder) / "Product.cs"
         product.write_text(product_source(version, yak.name), encoding="utf-8")
         references = ["System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll",
                       "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll"]
         command = [str(compiler), "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/utf8output",
-                   f"/out:{target}", f"/win32manifest:{ROOT / 'installer' / 'app.manifest'}",
+                   f"/out:{target}", f"/win32manifest:{ROOT / 'installer' / 'app.manifest'}", f"/win32icon:{icon}",
                    f"/resource:{package},payload.zip", f"/resource:{yak},package.yak",
                    *(f"/reference:{r}" for r in references), str(ROOT / "installer" / "Setup.cs"), str(product)]
         done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")

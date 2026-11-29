@@ -246,7 +246,7 @@ class IssuesTab(QWidget):
 
 
 class SettingsTab(QWidget):
-    def __init__(self, controller, settings, log_file, load_rhino_plugin):
+    def __init__(self, controller, settings, log_file):
         super().__init__()
         layout = QVBoxLayout(self)
         form = QFormLayout()
@@ -276,21 +276,6 @@ class SettingsTab(QWidget):
         self.level.currentTextChanged.connect(level_changed)
         controller.set_settle_seconds(self.settle.value())
 
-        self.rhino_panel = QCheckBox(tr("Use the dockable Rhino panel and RQ commands"))
-        self.rhino_panel.setObjectName("useRhinoPlugin")
-        self.rhino_panel.setChecked(settings.use_rhino_plugin())
-        layout.addWidget(self.rhino_panel)
-        note = QLabel(tr("This registers the Rhino.Inside.QGIS plug-in in your Rhino installation. Rhino remembers "
-                         "it until you remove it in Rhino's Plug-ins options. Without it, a simple window is used."))
-        note.setWordWrap(True)
-        layout.addWidget(note)
-
-        def plugin_toggled(on):
-            settings.set_use_rhino_plugin(on)
-            if on:
-                load_rhino_plugin()
-
-        self.rhino_panel.toggled.connect(plugin_toggled)
         layout.addWidget(_button("openLogs", tr("Open log folder"), lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(os.path.dirname(log_file())))))
         layout.addStretch()

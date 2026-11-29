@@ -61,7 +61,7 @@ Current code is three spike scripts in `spikes/`, written for this project, with
 4. `core/` imports no QGIS, PyQt, `clr` or Rhino. Its inputs and outputs are **serializable plain data**, so it can move to another process or be rewritten in C#.
 5. Keep QGIS-dependent code thin, in `qgis_adapter/` and `ui_qgis/`. The adapter talks to the controller only through the [ports](02-ARCHITECTURE.md#ports-interfaces-in-coreportspy).
 6. Update THIRD_PARTY_NOTICES with every dependency change.
-7. Add no project license file and publish no code until the business model is chosen.
+7. Add no project license file and publish no code until the business model is chosen. **Open conflict (2026-11-29):** the owner created the private GitHub repository with a GPL-3 `LICENSE` and asked for the code to be pushed there. The file was left as it is; whether GPL-3 is intended is the owner's decision, and it affects the sellability points above.
 8. Before accepting outside contributors, require a written contributor agreement.
 
 These rules preserve choices; they do not make code closed-source compatible by themselves. Code running in the same process as the GPL plugin may be treated as combined with it.

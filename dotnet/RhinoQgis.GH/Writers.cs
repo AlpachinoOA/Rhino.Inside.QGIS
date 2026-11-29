@@ -23,8 +23,27 @@ namespace RhinoQgis.GH
         private JsonElement? _lastResult;
         private bool _scheduled;
 
+        private const string HowWritingWorks =
+            "\n\nApply writes into QGIS as an ordinary, undoable edit that is not yet saved in the file. "
+            + "To save: right-click and tick 'Save after writing', use 'Save QGIS Edits', or switch on "
+            + "auto-save in the link.";
+        private bool _saveAfter;
+
         protected WritingComponent(string name, string nickname, string description, string panel)
-            : base(name, nickname, description, panel) { }
+            : base(name, nickname, description + HowWritingWorks, panel) { }
+
+        public override bool AppendMenuItems(System.Windows.Forms.ToolStripDropDown menu)
+        {
+            var shown = base.AppendMenuItems(menu);
+            Menu_AppendSeparator(menu);
+            Menu_AppendItem(menu, "Save after writing", (s, e) =>
+            {
+                _saveAfter = !_saveAfter;
+                Attempted = "";
+                ExpireSolution(true);
+            }, true, _saveAfter);
+            return shown;
+        }
 
         protected static string Hash(object arguments)
         {
@@ -80,6 +99,15 @@ namespace RhinoQgis.GH
                     {
                         _lastResult = reply.Data.GetProperty("result").Clone();
                         applied?.Invoke(_lastResult.Value);
+                        if (_saveAfter)
+                        {
+                            var saved = Bridge.Call("gh", new { call = "commit", args = new { } });
+                            var failures = saved.Ok
+                                ? Strings(saved.Data.GetProperty("result").GetProperty("problems"))
+                                : new List<string> { saved.Error };
+                            if (failures.Count > 0)
+                                _lastResult = JsonSerializer.SerializeToElement(new { problems = failures });
+                        }
                     }
                     else _lastResult = JsonSerializer.SerializeToElement(new { problems = new[] { reply.Error } });
                     Automatic = false;
@@ -101,12 +129,14 @@ namespace RhinoQgis.GH
         public override bool Write(GH_IWriter writer)
         {
             writer.SetString("rq_attempted", Attempted);
+            writer.SetBoolean("rq_save_after", _saveAfter);
             return base.Write(writer);
         }
 
         public override bool Read(GH_IReader reader)
         {
             if (reader.ItemExists("rq_attempted")) Attempted = reader.GetString("rq_attempted");
+            if (reader.ItemExists("rq_save_after")) _saveAfter = reader.GetBoolean("rq_save_after");
             return base.Read(reader);
         }
     }
@@ -400,7 +430,10 @@ namespace RhinoQgis.GH
 
     public class Commit : TriggeredComponent
     {
-        public Commit() : base("Commit", "Commit", "Saves the QGIS edits of the linked layers.", "Sync") { }
+        public Commit() : base("Save QGIS Edits", "Save",
+            "Saves into the link file everything waiting in QGIS's edit buffers of the linked layers, like "
+            + "'Save layer edits' in QGIS. Components that write have Apply: that puts changes into QGIS; this "
+            + "keeps them. Not needed when auto-save is on or a writer has 'Save after writing' ticked.", "Sync") { }
         public override Guid ComponentGuid => new Guid("5a1e0001-7c4d-4b8a-9f10-2d6e8c3a4b0d");
 
         protected override void RegisterInputParams(GH_InputParamManager inputs) =>

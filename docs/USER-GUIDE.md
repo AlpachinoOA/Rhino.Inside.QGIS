@@ -85,7 +85,11 @@ If the Rhino file has an Earth anchor, *From Rhino's Earth anchor* fills everyth
 - With thousands of objects, a sync into Rhino takes seconds, during which both programs wait.
 
 ## Import a shapefile
-**Layers** tab (QGIS or the Rhino panel) -> **Import shapefile**, or the Grasshopper component Import Shapefile. The file is copied into the link as a new layer on the Rhino layer `Imported::<name>`, converted to the link's coordinate system, and sent to Rhino. The `.prj` file must be there. The original file is only read.
+**In Rhino** (Sync tab -> **Import shapefile**, or command `RQImportShp`):
+- **With a link open**, the file becomes a new linked layer in the link's coordinate system, on the Rhino layer `Imported::<name>`.
+- **Without a link**, its features become Rhino objects on `Imported::<name>`, each attribute written as a Rhino key-value. If the coordinates are far from 0,0, Rhino's 0,0 is moved to the data; this is saved in the Rhino file so that later imports line up.
+
+Anything that could not be imported is listed, feature by feature. In QGIS the same button is on the **Layers** tab. The shapefile is only read.
 
 ## Rasters
 - **QGIS to Rhino:** right-click a raster layer -> **Send to Rhino as a picture**. It appears under your model at its true position.
@@ -124,7 +128,16 @@ Coordinates stay exact at any distance, but Rhino draws and models poorly many k
 If you move or reshape a display copy in QGIS, it is not sent to Rhino and is restored at the next sync. Do not use display copies of 3D shapes for area or overlay analysis.
 
 ## The Rhino panel
-With the Rhino plug-in switched on (Settings), run `RQPanel`. Tabs: **Sync**, **Place** (anchor and arcify), **Object** (keys of the selection), **Keys** (attribute list), **Layers**, **Review** (conflicts and issues).
+**QGIS Link** is docked in Rhino; it opens when you press **Start Rhino** or **Show Rhino** in QGIS (command `RQPanel`).
+
+| Tab | Use it to |
+|---|---|
+| Sync | go live, sync once (QGIS → Rhino or Rhino → QGIS), start a link, import a shapefile |
+| Place | put the model on the map, turn polylines into arcs |
+| Objects | see and edit the key-values of the selected objects as a table: click a row, change the value, press Enter. A new name in the key box adds a key to all of them. Rename keeps each object's own value. |
+| Key list | add, approve, rename, retype or delete the link's keys. Click a key, change it, **Save changes**. |
+| Layers | linked layers, their directions, curve accuracy, auto-save |
+| Review | conflicts and issues |
 
 ## Sync
 - **Preview** shows what would change. **Push** sends QGIS to Rhino; **Pull** brings Rhino to QGIS.
@@ -146,12 +159,14 @@ Rhino object **user text** and QGIS fields are the same attributes.
 - Not synced: user text on geometry, layers or the whole document; object colors and materials.
 
 ## Grasshopper
-- **Examples:** place **QGIS Samples** (tab QGIS, group Help) and right-click it. Each example comes with an explanation, and changes nothing until you switch its toggle on.
-- **Live Table:** give it a layer name and double-click it to edit values in a table.
-Open Grasshopper **from QGIS** so that the **QGIS** component tab is there. Writing components only preview until `Apply` is true, never apply unchanged inputs twice, and save nothing: use **Commit** or save in QGIS. If you changed their features by hand, they say so; use *Apply again* to overwrite. Examples are in the plugin's `examples` folder.
+Open Grasshopper **from QGIS** so that the **QGIS** tab is there. Start with **QGIS Samples** (group Help): right-click it for examples by topic, each with an explanation.
 
-## The dockable Rhino panel (optional)
-*Settings → Use the dockable Rhino panel.* This registers a plug-in in your Rhino. Commands: `RQPanel`, `RQPush`, `RQPull`, `RQPause`, `RQSelectInQgis`, `RQZoomQgis`, `RQLink`, `RQUnlink`, `RQDiagnostics`.
+**Writing has two steps, as in QGIS.** **Apply** puts changes *into* QGIS: you see them and can undo them, but they are not yet in the file. To keep them, right-click the component and tick **Save after writing**, use **Save QGIS Edits**, or switch on auto-save for the link. A component only previews until Apply is on and never applies unchanged inputs twice; if its features were changed by hand it says so (*Apply again* overwrites).
+
+- **Live Table:** give it a layer and double-click it. Edit cells; click a header to sort and see statistics; **Field calculator** (any QGIS expression, preview first, all rows or the selected ones); **Set value** on many rows; **New column**; **Select** or **Zoom** in QGIS; **Copy** to a spreadsheet.
+- **Shapefile:** a file path gives its geometry, keys and values at once; **Import** brings it in.
+- **Styling** (group Style): **Layer Style** (fill, outline, line type, hatch, point shape and size, opacity, visibility), **Colour by Value**, **Colour From Key** (single elements take the colour written in one of their keys), **Layer Labels**, **Layer 3D Style**. While Apply is on, changes show in QGIS at once. Only the look changes, never the data, and it is saved with the link file.
+- **Rhino commands:** `RQPanel`, `RQImportShp`, `RQPush`, `RQPull`, `RQPause`, `RQSelectInQgis`, `RQZoomQgis`, `RQLink`, `RQUnlink`, `RQDiagnostics`.
 
 ## Safety
 - Open link files only from people you trust. The plugin checks their contents, but stored Rhino geometry is read by Rhino itself.

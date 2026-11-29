@@ -632,13 +632,15 @@ namespace RhinoQgisSetup
     {
         private readonly Options _options;
         private readonly Detection _found;
-        private readonly Label _title = new Label { AutoSize = false, Left = 20, Top = 8, Width = 540, Height = 30 };
-        private readonly Label _subtitle = new Label { AutoSize = false, Left = 20, Top = 41, Width = 540, Height = 22 };
-        private readonly Panel _body = new Panel { Left = 0, Top = 68, Width = 580, Height = 330 };
-        private readonly Button _back = new Button { Text = "< Back", Width = 90, Height = 28, Left = 270, Top = 412 };
-        private readonly Button _next = new Button { Text = "Next >", Width = 90, Height = 28, Left = 366, Top = 412 };
-        private readonly Button _cancel = new Button { Text = "Cancel", Width = 90, Height = 28, Left = 474, Top = 412 };
+        private readonly Label _title = new Label { AutoSize = false, Left = SideWidth + 28, Top = 20, Width = 500, Height = 34, UseMnemonic = false };
+        private readonly Label _subtitle = new Label { AutoSize = false, Left = SideWidth + 30, Top = 56, Width = 500, Height = 20, ForeColor = Theme.Muted };
+        private readonly Panel _body = new Panel { Left = SideWidth, Top = 86, Width = PageWidth, Height = 346 };
+        private readonly Button _back = Theme.Button("Back", false, SideWidth + 224);
+        private readonly Button _next = Theme.Button("Next", true, SideWidth + 428);
+        private readonly Button _cancel = Theme.Button("Cancel", false, SideWidth + 326);
 
+        private readonly SideBar _side = new SideBar { Left = 0, Top = 0, Width = SideWidth, Height = 500 };
+        private const int SideWidth = 210, PageWidth = 550;
         private CheckBox _wantQgis, _wantRhino, _wantEnable;
         private CheckedListBox _profiles;
         private TextBox _log;
@@ -653,21 +655,21 @@ namespace RhinoQgisSetup
             _options = options;
             _found = Detection.Run();
             Text = Product.Name + " " + Product.Version + (options.Uninstall ? " Uninstall" : " Setup");
-            ClientSize = new Size(580, 452);
+            ClientSize = new Size(SideWidth + PageWidth, 500);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            Font = new Font("Segoe UI", 9f);
-            Icon = SystemIcons.Application;
+            Font = new Font("Segoe UI", 9.25f);
+            BackColor = Color.White;
+            Icon = Theme.AppIcon();
             AutoScaleMode = AutoScaleMode.Font;
-            var header = new Panel { Left = 0, Top = 0, Width = 580, Height = 67, BackColor = Color.White };
-            _title.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
-            header.Controls.Add(_title);
-            header.Controls.Add(_subtitle);
-            Controls.Add(header);
-            Controls.Add(new Label { Left = 0, Top = 67, Width = 580, Height = 1, BackColor = SystemColors.ControlDark });
-            Controls.Add(new Label { Left = 0, Top = 400, Width = 580, Height = 1, BackColor = SystemColors.ControlDark });
-            foreach (var control in new Control[] { _body, _back, _next, _cancel }) Controls.Add(control);
+            _title.Font = new Font("Segoe UI Semibold", 17f);
+            _side.Steps = options.Uninstall ? new[] { "Remove", "Removing", "Done" }
+                : new[] { "Welcome", "Components", "Review", "Install", "Done" };
+            _side.Version = Product.Version;
+            foreach (var control in new Control[] { _side, _title, _subtitle, _body, _back, _next, _cancel })
+                Controls.Add(control);
+            Controls.Add(new Label { Left = SideWidth, Top = 440, Width = PageWidth, Height = 1, BackColor = Theme.Line });
             _back.Click += (s, e) => Show_(_page - 1);
             _next.Click += (s, e) => Forward();
             _cancel.Click += (s, e) => Close();
@@ -691,9 +693,9 @@ namespace RhinoQgisSetup
             _wantQgis.CheckedChanged += (s, e) => _profiles.Enabled = _wantEnable.Enabled = _wantQgis.Checked;
         }
 
-        private Label Words(string text, int top, int height, bool muted = false, int left = 20)
+        private Label Words(string text, int top, int height, bool muted = false, int left = 30)
         {
-            var label = new Label { Text = text, Left = left, Top = top, Width = 560 - left, Height = height, ForeColor = muted ? SystemColors.GrayText : SystemColors.ControlText };
+            var label = new Label { Text = text, Left = left, Top = top, Width = PageWidth - 30 - left, Height = height, ForeColor = muted ? Theme.Muted : Theme.Ink, UseMnemonic = false };
             _body.Controls.Add(label);
             return label;
         }
@@ -709,49 +711,81 @@ namespace RhinoQgisSetup
 
         private void Heading(string title, string subtitle) { _title.Text = title; _subtitle.Text = subtitle; }
 
+        private Panel Card(int top, int height)
+        {
+            var card = new Panel { Left = 30, Top = top, Width = PageWidth - 60, Height = height, BackColor = Theme.Card };
+            card.Paint += (s, e) => ControlPaint.DrawBorder(e.Graphics, card.ClientRectangle, Theme.Line, ButtonBorderStyle.Solid);
+            _body.Controls.Add(card);
+            return card;
+        }
+
+        private static void Inside(Panel card, Control control, int left, int top)
+        {
+            control.Left = left;
+            control.Top = top;
+            card.Controls.Add(control);
+        }
+
+        /// <summary>A found or missing requirement: a coloured mark, its name and detail.</summary>
+        private void Requirement(Panel card, int top, bool good, string name, string detail)
+        {
+            Inside(card, new Label { Text = good ? "\u2714" : "\u2716", AutoSize = true, ForeColor = good ? Theme.Accent : Color.Firebrick, Font = new Font("Segoe UI Symbol", 11f) }, 14, top);
+            Inside(card, new Label { Text = name, AutoSize = true, Font = new Font("Segoe UI Semibold", 9.25f), ForeColor = Theme.Ink }, 42, top + 1);
+            Inside(card, new Label { Text = detail, Width = card.Width - 130, Height = 20, ForeColor = Theme.Muted, AutoEllipsis = true }, 112, top + 1);
+        }
+
         private void Show_(int page)
         {
             _page = page;
+            _side.Current = _options.Uninstall ? (page == 0 ? 0 : page == 3 ? 1 : 2) : page;
             _body.Controls.Clear();
             _back.Enabled = page == 1 || page == 2;
             _next.Enabled = true;
             _cancel.Enabled = true;
-            _next.Text = "Next >";
+            _next.Text = "Next";
             if (_options.Uninstall) { ShowUninstall(page); return; }
             if (page == 0)
             {
-                Heading("Welcome", Product.Name + " " + Product.Version + ", a test build");
-                Words("This sets up the live link between QGIS and Rhino 8 for your Windows account. No administrator rights are needed.", 16, 40);
-                Words("It installs:\r\n   •  the QGIS plugin\r\n   •  the Rhino plug-in with its panel, and the Grasshopper components\r\n   •  examples and an uninstaller", 62, 82);
-                Words("Found on this computer", 160, 20).Font = new Font(Font, FontStyle.Bold);
-                Words("QGIS: " + (_found.Qgis.Count > 0 ? string.Join(", ", _found.Qgis.ToArray()) : "not found") +
-                      "\r\nRhino: " + (_found.Rhino.Length > 0 ? _found.Rhino : "not found"), 182, 40);
+                Heading("Rhino and QGIS, linked", "A live two-way link, with Grasshopper. Test build " + Product.Version + ".");
+                Words("Sets up for your Windows account only; no administrator rights are needed. Please close QGIS and Rhino first.", 4, 40);
+                var card = Card(52, 78);
+                Requirement(card, 14, _found.Qgis.Count > 0 && _found.QgisProblem.Length == 0, "QGIS",
+                    _found.Qgis.Count > 0 ? string.Join(", ", _found.Qgis.ToArray()) : "not found");
+                Requirement(card, 44, _found.Rhino.Length > 0 && _found.RhinoProblem.Length == 0, "Rhino",
+                    _found.Rhino.Length > 0 ? _found.Rhino : "not found");
                 var notes = _found.Warnings.Concat(new[] { _found.QgisProblem, _found.RhinoProblem }.Where(p => p.Length > 0)).ToArray();
-                Words(string.Join("\r\n", notes), 228, 60).ForeColor = Color.Firebrick;
+                Words(string.Join("\r\n", notes), 140, 90).ForeColor = Color.Firebrick;
                 var old = OldCopies.Find(_options);
-                var remove = new Button
+                if (old.Count > 0)
                 {
-                    Text = old.Count > 0 ? "Remove old installations (" + old.Count + ")\u2026" : "No old installation found",
-                    Width = 260, Height = 28, Enabled = old.Count > 0,
-                };
-                remove.Click += (s, e) => RemoveOld(old);
-                Place(remove, 20, 290);
-                Words("Close QGIS and Rhino before you continue.", 264, 20, true);
+                    Words("An earlier installation was found. Removing it first gives the cleanest result.", 252, 40, true);
+                    var remove = Theme.Button("Remove old installations (" + old.Count + ")\u2026", false, 0);
+                    remove.Width = 260;
+                    remove.Click += (s, e) => RemoveOld(old);
+                    Place(remove, 30, 298);
+                }
                 _next.Enabled = _options.Force || _found.QgisProblem.Length == 0 || _found.RhinoProblem.Length == 0;
             }
             else if (page == 1)
             {
                 Heading("Choose components", "What to install, and for which QGIS profiles");
-                Place(_wantQgis, 20, 14);
-                Words("QGIS profiles:", 42, 18, false, 40);
-                _profiles.SetBounds(40, 62, 500, 96);
-                _body.Controls.Add(_profiles);
-                Place(_wantEnable, 40, 166);
-                Place(_wantRhino, 20, 208);
-                Words(_found.RhinoProblem.Length > 0 ? _found.RhinoProblem
-                    : "Installed as a Rhino package, so Rhino 8 and Grasshopper load them. They appear in Rhino's Package Manager.",
-                    232, 40, true, 40);
-                Words("Examples and the uninstaller are always installed.", 296, 20, true);
+                _wantQgis.Font = _wantRhino.Font = new Font("Segoe UI Semibold", 10f);
+                var qgis = Card(4, 188);
+                Inside(qgis, _wantQgis, 14, 10);
+                Inside(qgis, new Label { Text = "The link and its QGIS panel. Install into these profiles:", Width = qgis.Width - 56, Height = 20, ForeColor = Theme.Muted }, 34, 38);
+                _profiles.SetBounds(34, 62, qgis.Width - 52, 84);
+                _profiles.BorderStyle = BorderStyle.FixedSingle;
+                qgis.Controls.Add(_profiles);
+                Inside(qgis, _wantEnable, 34, 156);
+                var rhino = Card(204, 94);
+                Inside(rhino, _wantRhino, 14, 10);
+                Inside(rhino, new Label
+                {
+                    Text = _found.RhinoProblem.Length > 0 ? _found.RhinoProblem
+                        : "The docked QGIS Link panel in Rhino and the Grasshopper components with their samples. Installed as a Rhino package.",
+                    Width = rhino.Width - 56, Height = 44, ForeColor = Theme.Muted,
+                }, 34, 40);
+                Words("Grasshopper sample files and the uninstaller are always installed.", 312, 20, true);
             }
             else if (page == 2)
             {
@@ -771,7 +805,7 @@ namespace RhinoQgisSetup
             }
             else if (page == 3) { Heading("Installing", "This takes a moment"); ShowWorking(); }
             else Finished("Installed", "Setup could not finish",
-                "Start QGIS and open the Rhino.Inside panel, then Start Rhino.\r\nIn Rhino, type RQPanel for the panel. In Grasshopper opened from QGIS, see the QGIS tab.");
+                "What to do next\r\n\r\n1.  Open QGIS, then the Rhino.Inside panel, and press Start Rhino.\r\n2.  In Rhino the QGIS Link panel opens by itself (command: RQPanel).\r\n3.  In Grasshopper, started from QGIS, place QGIS Samples (tab QGIS) and right-click it.");
         }
 
         private void ShowUninstall(int page)
@@ -796,8 +830,8 @@ namespace RhinoQgisSetup
 
         private void ShowWorking()
         {
-            _progress = new ProgressBar { Style = ProgressBarStyle.Marquee, Left = 20, Top = 18, Width = 540, Height = 18 };
-            _log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Left = 20, Top = 48, Width = 540, Height = 268 };
+            _progress = new ProgressBar { Style = ProgressBarStyle.Marquee, Left = 30, Top = 8, Width = PageWidth - 60, Height = 12 };
+            _log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Card, Left = 30, Top = 34, Width = PageWidth - 60, Height = 300 };
             _body.Controls.Add(_progress);
             _body.Controls.Add(_log);
             _back.Enabled = _next.Enabled = _cancel.Enabled = false;
@@ -807,10 +841,10 @@ namespace RhinoQgisSetup
         {
             var failed = _failure.Length > 0;
             Heading(failed ? bad : good, failed ? "See the details below" : Product.Name + " " + Product.Version);
-            Words(failed ? _failure : then, 18, failed ? 120 : 60).ForeColor = failed ? Color.Firebrick : SystemColors.ControlText;
+            Words(failed ? _failure : then, 6, failed ? 140 : 130).ForeColor = failed ? Color.Firebrick : Theme.Ink;
             if (_log != null)
             {
-                _log.SetBounds(20, 150, 540, 140);
+                _log.SetBounds(30, 160, PageWidth - 60, 170);
                 _body.Controls.Add(_log);
             }
             _back.Enabled = _cancel.Enabled = false;
@@ -895,6 +929,91 @@ namespace RhinoQgisSetup
             };
             _busy = true;
             worker.RunWorkerAsync();
+        }
+    }
+
+    internal static class Theme
+    {
+        public static readonly Color Ink = Color.FromArgb(32, 36, 33), Muted = Color.FromArgb(104, 112, 106),
+            Line = Color.FromArgb(222, 226, 222), Card = Color.FromArgb(247, 249, 247),
+            Accent = Color.FromArgb(67, 129, 48), AccentHover = Color.FromArgb(54, 108, 38),
+            Side = Color.FromArgb(31, 38, 34), SideMuted = Color.FromArgb(142, 156, 147),
+            Gold = Color.FromArgb(240, 196, 84);
+
+        public static Button Button(string text, bool primary, int left)
+        {
+            var button = new Button
+            {
+                Text = text, Left = left, Top = 454, Width = 96, Height = 32, FlatStyle = FlatStyle.Flat,
+                UseVisualStyleBackColor = false, Cursor = Cursors.Hand,
+            };
+            Action paint = () =>
+            {
+                button.BackColor = !button.Enabled ? Card : primary ? Accent : Color.White;
+                button.ForeColor = !button.Enabled ? SideMuted : primary ? Color.White : Ink;
+                button.FlatAppearance.BorderColor = primary && button.Enabled ? Accent : Line;
+            };
+            button.FlatAppearance.MouseOverBackColor = primary ? AccentHover : Card;
+            button.EnabledChanged += (s, e) => paint();
+            paint();
+            return button;
+        }
+
+        /// <summary>The product mark: two linked rings on a green disc.</summary>
+        public static void Mark(Graphics g, float x, float y, float size)
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var u = size / 32f;
+            using (var back = new SolidBrush(Color.FromArgb(88, 150, 50))) g.FillEllipse(back, x, y, size - 1, size - 1);
+            using (var white = new Pen(Color.White, 3f * u)) g.DrawEllipse(white, x + 6 * u, y + 10 * u, 13 * u, 13 * u);
+            using (var gold = new Pen(Gold, 3f * u)) g.DrawEllipse(gold, x + 13 * u, y + 9 * u, 13 * u, 13 * u);
+        }
+
+        public static Icon AppIcon()
+        {
+            using (var bitmap = new Bitmap(32, 32))
+            {
+                using (var g = Graphics.FromImage(bitmap)) Mark(g, 0, 0, 32);
+                return Icon.FromHandle(bitmap.GetHicon());
+            }
+        }
+    }
+
+    /// <summary>The dark column at the left: the product and where in setup one is.</summary>
+    internal sealed class SideBar : Control
+    {
+        public string[] Steps = new string[0];
+        public string Version = "";
+        private int _current;
+        public int Current { get { return _current; } set { _current = value; Invalidate(); } }
+
+        public SideBar() { DoubleBuffered = true; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Theme.Side);
+            Theme.Mark(g, 26, 28, 44);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            using (var name = new Font("Segoe UI Semibold", 13f))
+            using (var small = new Font("Segoe UI", 9f))
+            using (var step = new Font("Segoe UI", 10f))
+            using (var bold = new Font("Segoe UI Semibold", 10f))
+            using (var muted = new SolidBrush(Theme.SideMuted))
+            {
+                g.DrawString("Rhino.Inside", name, Brushes.White, 22, 84);
+                g.DrawString("QGIS", name, Brushes.White, 22, 106);
+                var top = 168f;
+                for (var i = 0; i < Steps.Length; i++, top += 34)
+                {
+                    var done = i < _current;
+                    var here = i == _current;
+                    using (var dot = new SolidBrush(here ? Theme.Gold : done ? Theme.Accent : Color.FromArgb(70, 82, 74)))
+                        g.FillEllipse(dot, 28, top + 5, 9, 9);
+                    g.DrawString(Steps[i], here ? bold : step, here || done ? Brushes.White : muted, 48, top);
+                }
+                g.DrawString("Version " + Version, small, muted, 22, Height - 34);
+            }
         }
     }
 

@@ -502,8 +502,6 @@ def interfaces():
     dialog.suggest_origin()
     origin = dialog.values()["origin"]
     expect(abs(origin[0] - 500000) <= 200 and abs(origin[1] - 4500000) <= 200, str(origin))
-    panel = plugin().rhino_panel
-    expect(panel.is_open)
     return {"summary": tab.summary.toPlainText()[:120]}
 
 

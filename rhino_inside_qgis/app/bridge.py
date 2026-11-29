@@ -17,7 +17,7 @@ GH_CALLS = frozenset((
     "info", "layers", "features", "identify", "attribute_values", "attribute_list", "revision",
     "convert_points", "write", "delete", "set_attribute", "define_attribute", "commit", "select",
     "table_read", "table_write", "add_layer", "map_extent", "styles", "filter_features", "raster_sample",
-    "terrain", "convert_crs", "preview_changes", "raster_to_rhino", "raster_from_geometry", "import_shapefile"))
+    "terrain", "convert_crs", "preview_changes", "raster_to_rhino", "raster_from_geometry", "import_shapefile", "read_shapefile", "calculate", "style"))
 
 
 def state_data(state) -> dict:
@@ -237,6 +237,9 @@ class Bridge:
     def _cmd_set_selection_text(self, key, value=None):
         return {"changed": self._host.set_selection_text(key, value)}
 
+    def _cmd_rename_selection_key(self, old, new):
+        return {"changed": self._host.rename_selection_text(old, new)}
+
     # -- Grasshopper -------------------------------------------------------------
     def _cmd_gh(self, call, args=None):
         """Dispatches to GhService; only the names listed here can be called."""
@@ -244,8 +247,9 @@ class Bridge:
             raise ValueError(f"unknown Grasshopper call '{call}'")
         if call in ("raster_to_rhino", "raster_from_geometry"):
             return {"result": self._gh_raster(call, dict(args or {}))}
+        if call == "read_shapefile":
+            return {"result": self._cmd_read_shapefile(**dict(args or {}))}
         if call == "import_shapefile":
-            self._controller.grasshopper()
             return {"result": self._cmd_import_shapefile(**dict(args or {}))}
         if call == "add_layer" and (args or {}).get("apply"):
             result = self._controller.grasshopper().add_layer(**args)
@@ -255,8 +259,17 @@ class Bridge:
         result = getattr(self._controller.grasshopper(), call)(**(args or {}))
         return {"result": result}
 
+    def _cmd_read_shapefile(self, path, limit=20000):
+        """For Grasshopper: each feature's shapes in the stored form, and its values."""
+        reading = self._controller.read_shapefile(path, int(limit))
+        features = [{"geometry": [base64.b64encode(self._controller.rhino_encode(p.geometry)).decode("ascii")
+                                  for p in feature.pieces],
+                     "values": [feature.values.get(key) for key in reading.keys]}
+                    for feature in reading.features]
+        return {"keys": reading.keys, "features": features, "problems": reading.problems, "notes": reading.notes}
+
     def _cmd_import_shapefile(self, path):
-        result = self._controller.import_shapefiles([path])
+        result = self._controller.import_into_rhino([path])
         if result is None:
             issues = self._controller.state.issues
             raise ValueError(issues[-1].message if issues else "The shapefile could not be imported.")

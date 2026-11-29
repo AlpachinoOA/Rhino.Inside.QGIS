@@ -18,7 +18,8 @@ namespace RhinoQgis.GH
         private TableWindow? _window;
 
         public LiveTable() : base("Live Table", "Live Table",
-            "A linked layer as a table you can edit: double-click the component. What you type goes to QGIS "
+            "A linked layer as an attribute table: double-click the component. Edit cells, sort (click a header), "
+            + "use the field calculator, set many rows at once, add columns and select on the map. What you type goes to QGIS "
             + "(and to Rhino while the link is live), and changes made there appear here. "
             + "The outputs are those of Attribute Table.", "Attributes") { }
 
@@ -42,6 +43,25 @@ namespace RhinoQgis.GH
                 args = new
                 {
                     table = layer, uuids = new[] { id }, keys = new[] { key }, columns = new[] { new[] { value } },
+                    apply = true, component = InstanceGuid.ToString(), auto = false,
+                },
+            });
+            if (!reply.Ok) return reply.Error;
+            var result = reply.Data.GetProperty("result");
+            return result.TryGetProperty("problems", out var problems)
+                ? string.Join(" ", problems.EnumerateArray().Select(p => p.GetString()))
+                : "";
+        }
+
+        /// <summary>Writes one key of many features in one step. Returns a problem or "".</summary>
+        internal string WriteCells(string layer, IReadOnlyList<string> ids, string key, IReadOnlyList<string> values)
+        {
+            var reply = Bridge.Call("gh", new
+            {
+                call = "table_write",
+                args = new
+                {
+                    table = layer, uuids = ids, keys = new[] { key }, columns = new[] { values },
                     apply = true, component = InstanceGuid.ToString(), auto = false,
                 },
             });
@@ -93,7 +113,7 @@ namespace RhinoQgis.GH
     }
 
     /// <summary>The editing window of one Live Table.</summary>
-    internal sealed class TableWindow : Form
+    internal sealed partial class TableWindow : Form
     {
         private readonly LiveTable _owner;
         private readonly GridView _grid = new GridView { AllowMultipleSelection = true, GridLines = GridLines.Both };
@@ -125,8 +145,9 @@ namespace RhinoQgis.GH
             {
                 Padding = new Eto.Drawing.Padding(8),
                 Spacing = new Eto.Drawing.Size(6, 6),
-                Rows = { _search, new TableRow(_grid) { ScaleHeight = true }, _status },
+                Rows = { Toolbar(), _search, new TableRow(_grid) { ScaleHeight = true }, _status },
             };
+            _grid.ColumnHeaderClick += (s, e) => SortBy(_grid.Columns.IndexOf(e.Column));
             _search.TextChanged += (s, e) => Fill();
             _grid.CellEditing += (s, e) => _editing = true;
             _grid.CellEdited += (s, e) =>
@@ -185,7 +206,7 @@ namespace RhinoQgis.GH
             var shown = needle.Length == 0
                 ? _rows
                 : _rows.Where(r => r.Cells.Any(v => v.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
-            _grid.DataStore = shown.Cast<object>().ToList();
+            _grid.DataStore = Sorted(shown).Cast<object>().ToList();
             if (string.IsNullOrEmpty(_status.Text))
                 _status.Text = "Double-click a cell to edit it. An empty cell removes the value. "
                                + "Edits are not saved in QGIS until you commit them there.";

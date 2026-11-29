@@ -891,6 +891,28 @@ class RhinoSide(DocumentEvents):
             document.EndUndoRecord(undo)
         return changed
 
+    def rename_selection_text(self, old, new) -> int:
+        """Renames one key on the selected objects; each keeps its own value."""
+        for key in (old, new):
+            if not key or key.lower().startswith("rq_"):
+                raise ValueError("The key is empty or reserved.")
+        found = [(obj, _user_text(obj)) for obj in self._selected()]
+        if any(old in text and new in text for _, text in found):
+            raise ValueError(f"Some objects already have a key named '{new}'.")
+        document, changed = self.document(), 0
+        undo = document.BeginUndoRecord("Rename user text")
+        try:
+            for obj, text in found:
+                if old not in text:
+                    continue
+                attributes = obj.Attributes.Duplicate()
+                attributes.SetUserString(new, text[old])
+                attributes.DeleteUserString(old)
+                changed += bool(document.Objects.ModifyAttributes(obj, attributes, True))
+        finally:
+            document.EndUndoRecord(undo)
+        return changed
+
     def adopt(self, uuids):
         """Writes identities onto new or copied objects that now exist in QGIS."""
         document = self.document()

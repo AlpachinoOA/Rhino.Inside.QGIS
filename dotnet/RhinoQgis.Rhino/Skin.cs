@@ -302,6 +302,16 @@ namespace RhinoQgis
         public List<string> Items = new List<string>();
         public bool Multi;
         public event EventHandler? SelectionChanged;
+        /// <summary>Double-click or Enter on a row.</summary>
+        public event EventHandler? Activated;
+        public event EventHandler? DeletePressed;
+
+        // As a table: tab characters separate the cells of an item.
+        public string[]? Headers;
+        public float[]? Widths;
+        public HashSet<int> Highlighted = new HashSet<int>(), Muted = new HashSet<int>();
+
+        private int Head => Headers == null ? 0 : Row;
 
         public RunList(int height)
         {
@@ -321,8 +331,11 @@ namespace RhinoQgis
                 Invalidate();
                 SelectionChanged?.Invoke(this, EventArgs.Empty);
             };
+            MouseDoubleClick += (s, e) => { if (Hit(e.Location.Y) >= 0) Activated?.Invoke(this, EventArgs.Empty); };
             KeyDown += (s, e) =>
             {
+                if (e.Key == Keys.Enter) { Activated?.Invoke(this, EventArgs.Empty); e.Handled = true; return; }
+                if (e.Key == Keys.Delete) { DeletePressed?.Invoke(this, EventArgs.Empty); e.Handled = true; return; }
                 if (e.Key != Keys.Down && e.Key != Keys.Up) return;
                 var current = _selected.Count == 0 ? -1 : _selected.Min;
                 if (Items.Count > 0) SelectRow(Math.Max(0, Math.Min(Items.Count - 1, current + (e.Key == Keys.Down ? 1 : -1))));
@@ -334,9 +347,33 @@ namespace RhinoQgis
 
         public IList<int> SelectedRows => _selected.ToList();
 
-        private int Visible_ => Math.Max(1, Height / Row);
+        private int Visible_ => Math.Max(1, (Height - Head) / Row);
 
-        private int Hit(float y) { var i = _top + (int)(y / Row); return i >= 0 && i < Items.Count ? i : -1; }
+        private int Hit(float y)
+        {
+            if (y < Head) return -1;
+            var i = _top + (int)((y - Head) / Row);
+            return i >= 0 && i < Items.Count ? i : -1;
+        }
+
+        /// <summary>One row's text, cell by cell when the list is a table.</summary>
+        private void DrawCells(Graphics g, string text, Font font, Color colour, RectangleF box)
+        {
+            var cells = Widths == null ? new[] { text } : text.Split('\t');
+            var left = box.X + 6;
+            for (var c = 0; c < cells.Length; c++)
+            {
+                var width = Widths == null ? box.Width - 10 : (box.Width - 10) * Widths[Math.Min(c, Widths.Length - 1)];
+                var shown = cells[c].Replace('\n', ' ');
+                if (shown.Length > 200) shown = shown.Substring(0, 200);
+                g.SaveTransform();
+                g.SetClip(new RectangleF(left, box.Y, Math.Max(1, width - 6), box.Height));
+                Skin.Draw(g, shown, font, colour, new RectangleF(left, box.Y, width, box.Height));
+                g.ResetClip();
+                g.RestoreTransform();
+                left += width;
+            }
+        }
 
         private void Scroll(int by) { _top = Math.Max(0, Math.Min(Math.Max(0, Items.Count - Visible_), _top + by)); Invalidate(); }
 
@@ -367,16 +404,22 @@ namespace RhinoQgis
             base.OnPaint(e);
             var g = e.Graphics;
             Skin.Fill(g, new RectangleF(0, 0, Width, Height), Skin.Ctl);
-            for (var k = 0; k * Row < Height && _top + k < Items.Count; k++)
+            if (Headers != null)
+            {
+                DrawCells(g, string.Join("\t", Headers), Skin.Caps, Skin.Muted, new RectangleF(2, 0, Width - 4, Row));
+                g.FillRectangle(Skin.Line, 4, Row - 1, Width - 8, 1);
+            }
+            for (var k = 0; k * Row < Height - Head && _top + k < Items.Count; k++)
             {
                 var i = _top + k;
-                var box = new RectangleF(2, k * Row, Width - 4, Row);
+                var box = new RectangleF(2, Head + k * Row, Width - 4, Row);
                 if (_selected.Contains(i)) Skin.Fill(g, box, Skin.Active, 3);
                 else if (i == _hover) Skin.Fill(g, box, Skin.CtlHover, 3);
-                Skin.Draw(g, Items[i], Skin.Small, _selected.Contains(i) ? Colors.White : Skin.Ink,
-                    new RectangleF(8, box.Y, box.Width - 12, Row));
+                var colour = _selected.Contains(i) ? Colors.White : Highlighted.Contains(i) ? Skin.Accent
+                    : Muted.Contains(i) ? Skin.Muted : Skin.Ink;
+                DrawCells(g, Items[i], Skin.Small, colour, box);
             }
-            if (Items.Count * Row <= Height) return;
+            if (Items.Count * Row <= Height - Head) return;
             var thumb = Math.Max(16, Height * Height / (float)(Items.Count * Row));
             Skin.Fill(g, new RectangleF(Width - 5, (Height - thumb) * _top / Math.Max(1, Items.Count - Visible_), 3, thumb),
                 Skin.Muted, 1.5f);

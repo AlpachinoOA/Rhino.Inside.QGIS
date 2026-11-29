@@ -20,6 +20,7 @@ namespace RhinoQgis.GH
             "Coordinates" => Color.FromArgb(106, 27, 154),
             "Rasters" => Color.FromArgb(0, 121, 107),
             "Sync" => Color.FromArgb(183, 28, 28),
+            "Style" => Color.FromArgb(173, 20, 87),
             "Help" => Color.FromArgb(88, 150, 50),
             _ => Color.FromArgb(69, 90, 100),
         };
@@ -103,7 +104,7 @@ namespace RhinoQgis.GH
                     Lines(g, pen, 4, 13, 10, 10, 16, 13, 10, 16, 4, 13);
                     Plus(g, pen, 17, 7, 3);
                     break;
-                case "Import Shapefile":
+                case "Shapefile":
                     Lines(g, pen, 5, 14, 5, 19, 19, 19, 19, 14);
                     Arrow(g, pen, 12, 4, 12, 15);
                     break;
@@ -205,12 +206,35 @@ namespace RhinoQgis.GH
                     g.DrawBezier(pen, 3, 12, 8, 20, 16, 20, 21, 12);
                     g.FillEllipse(white, 9.5f, 9.5f, 5, 5);
                     break;
-                case "Commit":
+                case "Save QGIS Edits":
                     using (var thick = (Pen)pen.Clone())
                     {
                         thick.Width = 2.8f;
                         Lines(g, thick, 5, 13, 10, 18, 19, 6);
                     }
+                    break;
+                case "Layer Style":
+                    g.FillEllipse(white, 4, 4, 9, 9);
+                    g.DrawRectangle(pen, 11, 11, 8, 8);
+                    break;
+                case "Colour by Value":
+                    g.FillRectangle(Brushes.Gold, 5, 6, 4, 12);
+                    g.FillRectangle(Brushes.White, 10, 10, 4, 8);
+                    g.FillRectangle(Brushes.LightSkyBlue, 15, 4, 4, 14);
+                    break;
+                case "Colour From Key":
+                    g.FillEllipse(Brushes.Gold, 4, 5, 7, 7);
+                    g.FillEllipse(Brushes.LightSkyBlue, 13, 8, 7, 7);
+                    g.FillEllipse(Brushes.LightGreen, 7, 13, 7, 7);
+                    break;
+                case "Layer Labels":
+                    Lines(g, pen, 4, 7, 14, 7, 20, 12, 14, 17, 4, 17, 4, 7);
+                    g.FillEllipse(white, 13.5f, 10.5f, 3, 3);
+                    break;
+                case "Layer 3D Style":
+                    Lines(g, pen, 5, 9, 12, 5, 19, 9, 12, 13, 5, 9);
+                    Lines(g, pen, 5, 9, 5, 16, 12, 20, 19, 16, 19, 9);
+                    g.DrawLine(pen, 12, 13, 12, 20);
                     break;
                 case "QGIS Samples":
                     g.DrawString("?", new Font("Segoe UI", 17f, FontStyle.Bold, GraphicsUnit.Pixel), white, 6, 1);

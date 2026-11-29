@@ -6,7 +6,7 @@ import unittest
 PACKAGE = pathlib.Path(__file__).resolve().parents[2] / "rhino_inside_qgis"
 FORBIDDEN = {"qgis", "PyQt5", "PyQt6", "osgeo", "clr", "clr_loader", "pythonnet", "Rhino", "System", "Eto"}
 HOST_LIBRARIES = {"clr", "Rhino", "System", "Eto", "Grasshopper"}
-LAZY = {"ui_rhino", "rhino_adapter"}
+LAZY = {"rhino_adapter"}
 
 
 def imports(path, top_level_only=False):

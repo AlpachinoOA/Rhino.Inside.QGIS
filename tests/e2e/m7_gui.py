@@ -495,8 +495,7 @@ def conflicts_are_listed_and_resolved():
     synced("use rhino")
     expect(feature("oak")["height"] == 22 and tab.conflict_list.count() == 0)
     make("ash", 33, 44)
-    plugin().rhino_panel.conflict_page.list.SelectedIndex = 0
-    plugin().rhino_panel.conflict_page.resolve("qgis")
+    expect(control().resolve_conflict(control().state.conflicts[0][0], "qgis"))
     commit_all()
     synced("use qgis from Rhino")
     expect(one(uid("ash")).Attributes.GetUserString("height") == "33")

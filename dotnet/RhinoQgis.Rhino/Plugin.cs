@@ -15,7 +15,7 @@ namespace RhinoQgis
 
         protected override LoadReturnCode OnLoad(ref string errorMessage)
         {
-            Panels.RegisterPanel(this, typeof(RqPanel), "QGIS Link", (System.Drawing.Icon?)null);
+            Panels.RegisterPanel(this, typeof(RqPanel), "QGIS Link", PanelIcon.Make());
             return LoadReturnCode.Success;
         }
     }
@@ -89,6 +89,12 @@ namespace RhinoQgis
         public override string EnglishName => "RQUnlink";
         // closing keeps all data on both sides
         protected override Result Execute() => Done(Actions.Run("close_link"));
+    }
+
+    public class RQImportShp : RqCommand
+    {
+        public override string EnglishName => "RQImportShp";
+        protected override Result Execute() => Done(Actions.ImportShapefile());
     }
 
     public class RQDiagnostics : RqCommand

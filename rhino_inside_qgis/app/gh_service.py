@@ -538,6 +538,32 @@ class GhService:
             result["values"] = [after[u].attributes.get(key) if u in after else None for u in uuids]
         return result
 
+    def calculate(self, table, uuids, expression):
+        """The result of a QGIS expression for each of the features, in their order.
+        Nothing is written."""
+        self._layer(table)
+        uuids = list(uuids)
+
+        def work():
+            fids = {u: f for f, u in self.link.qgis.identities_in(table).items()}
+            missing = [u for u in uuids if u not in fids]
+            if missing:
+                raise GhError(f"{len(missing)} feature(s) are no longer in '{table}'.")
+            found = self.link.qgis.calculate(table, str(expression), [fids[u] for u in uuids])
+            return {"values": [found.get(fids[u]) for u in uuids]}
+
+        return self._quiet(work)
+
+    def style(self, table, kind, options=None):
+        """Changes how a linked layer looks in QGIS; no data changes."""
+        self._layer(table)
+        if kind not in ("symbol", "by_value", "by_field", "labels", "three_d"):
+            raise GhError(f"Unknown style '{kind}'.")
+        options = dict(options or {})
+        if kind in ("by_value", "by_field"):  # keys are given as the user knows them
+            options["field"] = self._columns(table, [options["field"]])[0].field
+        return {"made": self.link.qgis.style(table, kind, **options), "problems": []}
+
     def define_attribute(self, table, key, type="text", apply=False):
         self._layer(table)
         existing = self.link.state.schema.by_key(table, key)

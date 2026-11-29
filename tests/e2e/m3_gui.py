@@ -82,16 +82,13 @@ def both_interfaces_agree():
     current = plugin()
     state = current.controller.state
     expect(state.is_running, f"state {state}")
-    panel = current.rhino_panel
-    expect(panel is not None and panel.is_open, "Rhino panel did not open")
     expect(state.rhino_text in current.dock.rhino_label.text(), current.dock.rhino_label.text())
-    expect(state.rhino_text in panel.status_text, panel.status_text)
     # the ZIP's packages are loaded from a staged copy in this test profile, not from the repository
     staged = os.path.normcase(os.path.join(os.path.abspath(QgsApplication.qgisSettingsDirPath()),
                                            NAME, "runtime", "vendor"))
     expect(any(os.path.normcase(os.path.abspath(p)).startswith(staged) for p in sys.path),
            "the ZIP's own packages are not used")
-    return {"qgis": current.dock.rhino_label.text(), "rhino": panel.status_text}
+    return {"qgis": current.dock.rhino_label.text()}
 
 
 def open_grasshopper():
@@ -145,7 +142,6 @@ def reload_adopts_core():
     docks = iface.mainWindow().findChildren(QDockWidget, "RhinoInsideQgisDock")
     expect(len(docks) == 1, f"{len(docks)} docks")
     current.dock.show_button.click()
-    expect("Running" in current.rhino_panel.status_text, current.rhino_panel.status_text)
     return {"docks": len(docks)}
 
 

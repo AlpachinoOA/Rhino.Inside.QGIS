@@ -11,10 +11,9 @@ from .app.controller import Controller
 from .core import versions
 from .core.model import Issue, Severity
 from .host import exit_guard
-from .host import runtime_files
-from .host.rhino_host import RhinoHost, runtime_root
+from .host.rhino_host import RhinoHost
 from .link_factory import LinkFactory
-from .rhino_panel_host import PanelHost, plugin_file
+from .rhino_panel_host import PanelHost
 from .settings import Settings
 from .ui_qgis.dock import RhinoDock, tr
 from .ui_qgis.grasshopper_menu import GrasshopperMenu
@@ -29,7 +28,6 @@ class RhinoInsidePlugin:
         self.iface = iface
         self.controller = None
         self.dock = None
-        self.rhino_panel = None
         self.actions = []
         self._toolbar = None
         self._unsubscribe = None
@@ -134,28 +132,21 @@ class RhinoInsidePlugin:
             (link.qgis if side == "qgis" else link.rhino).zoom_to({uuid})
 
     def load_rhino_plugin(self) -> bool:
-        """Only when the user switched it on in Settings: it registers the plug-in with Rhino."""
-        if not (self.controller.state.is_running and self._settings.use_rhino_plugin()):
+        """Connects the dockable Rhino panel. Only the plug-in that setup installed (or
+        that Rhino already knows) is loaded: QGIS never registers a file with Rhino."""
+        if not self.controller.state.is_running:
             return False
-        path = plugin_file(self._plugin_dir)
         try:
-            if path is None:
-                raise RuntimeError("The Rhino plug-in file is not part of this installation.")
-            if os.path.normcase(path).startswith(os.path.normcase(self._plugin_dir) + os.sep):
-                # Rhino remembers this path: use a fixed copy that upgrades do not delete
-                folder = runtime_root("rhino")
-                base = path[:-len(".rhp")]
-                runtime_files.stage_stable([path, base + ".deps.json", base + ".runtimeconfig.json"], folder)
-                path = os.path.join(folder, os.path.basename(path))
             self.panel_host.connect()
             if not self._plugin_loaded:
-                self.panel_host.load_plugin(path)
+                self.panel_host.load_plugin()
                 self._plugin_loaded = True
             return True
         except Exception as error:
             logging.getLogger(__name__).exception("Could not load the Rhino plug-in")
             self.controller.report(Issue(Severity.WARNING, "W_RHINO_PLUGIN", str(error),
-                                         "The simple Rhino window is used instead."))
+                                         "Close QGIS and Rhino and run Rhino.Inside.QGIS setup with the Rhino "
+                                         "plug-in ticked."))
             return False
 
     # -- QGIS layer-tree actions --------------------------------------------
@@ -227,16 +218,8 @@ class RhinoInsidePlugin:
         self.controller.show_rhino()
 
     def show_rhino_panel(self):
-        if not self.controller.state.is_running:
-            return
-        if self.load_rhino_plugin():
+        if self.controller.state.is_running and self.load_rhino_plugin():
             self.panel_host.open_panel()
-            return
-        if self.rhino_panel is None:
-            from .ui_rhino.panel import RhinoPanel  # needs a running Rhino
-
-            self.rhino_panel = RhinoPanel(self.controller, self._show_qgis)
-        self.rhino_panel.show()
 
     def _show_qgis(self):
         window = self.iface.mainWindow()
@@ -259,9 +242,6 @@ class RhinoInsidePlugin:
             self.panel_host = None
         if self.controller is not None:
             self.controller.progress = None
-        if self.rhino_panel is not None:
-            self.rhino_panel.close()
-            self.rhino_panel = None
         if self._unsubscribe is not None:
             self._unsubscribe()
         if self.dock is not None:

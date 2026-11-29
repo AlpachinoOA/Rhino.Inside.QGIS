@@ -134,15 +134,12 @@ def install_start_and_check_tabs():
     QgsProject.instance().setCrs(QgsCoordinateReferenceSystem("EPSG:32635"))
     titles = [dock().tabs.tabText(i) for i in range(dock().tabs.count())]
     expect(titles == ["Session", "Link", "Attributes", "Layers", "Issues", "Settings"], str(titles))
-    expect(not dock().settings_tab.rhino_panel.isChecked(), "the Rhino plug-in must be off by default")
     expect(control().start_rhino(), str(control().state))
     folder = os.path.dirname(sys.modules[NAME].__file__)
     ctx["rhp"] = os.path.join(folder, "rhino", "RhinoQgis.Rhino.rhp")
     expect(os.path.isfile(ctx["rhp"]), "the ZIP does not carry the built Rhino plug-in")
     shipped = os.listdir(os.path.join(folder, "rhino"))
     expect(not [f for f in shipped if f.lower().startswith(("rhinocommon", "eto", "rhino.ui"))], str(shipped))
-    plugin().show_rhino_panel()
-    expect(plugin().rhino_panel is not None and plugin().rhino_panel.is_open, "fallback window")
     return {"tabs": titles}
 
 
@@ -302,7 +299,7 @@ def compiled_panel_against_the_bridge():
     expect(str(kind.GUID).lower() == __import__("rhino_inside_qgis.rhino_panel_host", fromlist=["x"]).PANEL_GUID)
     commands = sorted(t.Name for t in assembly.GetTypes()
                       if t.Name.startswith("RQ") and not t.IsAbstract)
-    expected = ["RQDiagnostics", "RQLink", "RQPanel", "RQPause", "RQPull", "RQPush", "RQSelectInQgis",
+    expected = ["RQDiagnostics", "RQImportShp", "RQLink", "RQPanel", "RQPause", "RQPull", "RQPush", "RQSelectInQgis",
                 "RQUnlink", "RQZoomQgis"]
     expect(commands == expected, str(commands))
     arguments = System.Array[System.Object]([System.UInt32(doc().RuntimeSerialNumber)])
@@ -332,7 +329,7 @@ def compiled_panel_against_the_bridge():
     expect("1 object(s) selected" in member("_objectInfo").Text and "in sync" in member("_objectInfo").Text,
            member("_objectInfo").Text)
     shown = [str(item) for item in member("_values").Items]
-    expect("name = t2" in shown, str(shown))
+    expect("name	t2" in shown, str(shown))
     member("_key").Text = "from panel"
     invoke("SetValue", "docked")
     expect(obj("t2").Attributes.GetUserString("from panel") == "docked")
@@ -406,21 +403,15 @@ def shoot(panel, form, kind):
         stream.Close()
     buttons = [str(b) for b in kind.GetMethod("ProbeButtons").Invoke(panel, None)]
     for wanted in ("Go live", "Preview and place…", "Arcify selected polylines…", "Select in QGIS",
-                   "Approve all", "Merge into", "Move to this path", "Use QGIS", "Sync history"):
+                   "Approve all", "Merge into…", "Move to this path", "Use QGIS", "Sync history"):
         expect(wanted in buttons, f"the panel lacks '{wanted}': {buttons}")
     kind.GetMethod("ProbeTab").Invoke(panel, System.Array[System.Object]([System.Int32(0)]))
     wait(0.5)
     return len(buttons)
 
 
-def qgis_does_not_load_the_rhino_plugin_by_default():
-    """Whether Rhino already knows the plug-in depends on the machine; QGIS must not load it."""
-    expect(not plugin()._plugin_loaded and not dock().settings_tab.rhino_panel.isChecked())
-
-
 STEPS = [install_start_and_check_tabs, layers_settings_and_layer_actions, issues_and_diagnostics,
-         progress_and_cancel, bridge_with_real_applications, compiled_panel_against_the_bridge,
-         qgis_does_not_load_the_rhino_plugin_by_default]
+         progress_and_cancel, bridge_with_real_applications, compiled_panel_against_the_bridge]
 
 
 def run_step(index):

@@ -53,7 +53,7 @@ def every_component_has_its_own_icon():
     from System.IO import MemoryStream
     from System.Drawing.Imaging import ImageFormat
 
-    numbers = [f"{n:02x}" for n in range(1, 0x25)]
+    numbers = [f"{n:02x}" for n in range(1, 0x2a)]
     seen = {}
     for number in numbers:
         proxy = Grasshopper.Instances.ComponentServer.EmitObjectProxy(
@@ -67,7 +67,7 @@ def every_component_has_its_own_icon():
         icon.Save(stream, ImageFormat.Png)
         seen.setdefault(bytes(stream.ToArray()), []).append(str(made.Name))
     same = [names for names in seen.values() if len(names) > 1]
-    expect(not same and len(seen) >= 29, f"{len(seen)} icons, shared: {same}")
+    expect(not same and len(seen) >= 34, f"{len(seen)} icons, shared: {same}")
     return {"components": len(seen)}
 
 
@@ -99,7 +99,7 @@ def every_sample_places_and_wires():
         for message in item.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Error):
             # the examples start with placeholder names: only those complaints are expected
             text = str(message)
-            if not any(part in text for part in ("not a linked layer", "No single raster", "name of", ".shp", "spacing is larger")):
+            if not any(part in text for part in ("not a linked layer", "No single raster", "name of", ".shp", "spacing is larger", "has no field", "not a linked")):
                 errors.append(f"{item.Name}: {text}")
     expect(not errors, str(errors[:5]))
     expect(wired >= 25, f"only {wired} wires")

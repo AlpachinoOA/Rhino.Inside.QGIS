@@ -22,15 +22,6 @@ def installed_package() -> str:
     return folder if os.path.isfile(os.path.join(folder, "manifest.txt")) else ""
 
 
-def plugin_file(plugin_dir: str):
-    """The built .rhp inside an installed plugin, or in the repository's build output."""
-    for candidate in (os.path.join(plugin_dir, "rhino", "RhinoQgis.Rhino.rhp"),
-                      os.path.join(os.path.dirname(plugin_dir), "dotnet", "bin", "RhinoQgis.Rhino.rhp")):
-        if os.path.isfile(candidate):
-            return candidate
-    return None
-
-
 class PanelHost:
     """The actions of the Rhino interface that need the real applications."""
 
@@ -71,6 +62,9 @@ class PanelHost:
             result["info"] = f"{len(uuids)} linked object(s) among {count} selected"
         return result
 
+    def rename_selection_text(self, old, new):
+        return self._rhino().rename_selection_text(old, new)
+
     def describe(self, uuid) -> str:
         """Sync state, kind, class and QGIS layer of one linked object."""
         link = self._controller.link
@@ -106,24 +100,15 @@ class PanelHost:
             AppDomain.CurrentDomain.SetData(BRIDGE_KEY, None)
             self._delegate = None
 
-    def load_plugin(self, path):
-        """Loads the .rhp, which also registers it with the user's Rhino. Call only when allowed."""
+    def load_plugin(self):
+        """Loads the plug-in Rhino already knows: the one setup installed."""
         import Rhino
         from System import Guid
 
-        # a copy installed by the setup program (or registered earlier) comes first:
-        # loading a second file with the same plug-in ID would clash with it
-        if Rhino.PlugIns.PlugIn.LoadPlugIn(Guid(PLUGIN_GUID)):
-            return
-        if installed_package():
-            # never register a second file beside the installed one: Rhino then loads neither
-            raise RuntimeError("The Rhino plug-in installed by setup could not be loaded. Close QGIS and Rhino, "
-                               "run setup, press 'Remove old installations', then install again.")
-        outcome = Rhino.PlugIns.PlugIn.LoadPlugIn(path, Guid.Empty)
-        result = outcome[0] if isinstance(outcome, tuple) else outcome
-        name = str(result)
-        if not name.startswith("Success"):
-            raise RuntimeError(f"Rhino could not load the plug-in ({name}).")
+        if not Rhino.PlugIns.PlugIn.LoadPlugIn(Guid(PLUGIN_GUID)):
+            raise RuntimeError("The Rhino panel could not be loaded: " + (
+                "the installed package did not load." if installed_package()
+                else "the Rhino plug-in is not installed."))
 
     def open_panel(self):
         import Rhino

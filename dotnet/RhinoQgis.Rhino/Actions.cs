@@ -49,6 +49,20 @@ namespace RhinoQgis
             Run("live", new { on = !live });
         }
 
+        /// <summary>With a link open the file joins it; without one its features become
+        /// Rhino objects carrying their values as user text.</summary>
+        public static bool ImportShapefile()
+        {
+            using var dialog = new OpenFileDialog { Title = "Import a shapefile" };
+            dialog.Filters.Add(new FileFilter("Shapefile", ".shp"));
+            if (dialog.ShowDialog(Rhino.UI.RhinoEtoApp.MainWindow) != DialogResult.Ok) return false;
+            var reply = Bridge.Call("import_shapefile", new { path = dialog.FileName });
+            var text = reply.Ok ? Reply.TextOf(reply.Data, "report") : reply.Error;
+            Rhino.RhinoApp.WriteLine(text);
+            Tell(text);
+            return reply.Ok;
+        }
+
         public static void OpenLink()
         {
             using var dialog = new OpenFileDialog { Title = "Open a link GeoPackage" };

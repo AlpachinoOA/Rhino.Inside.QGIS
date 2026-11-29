@@ -103,6 +103,9 @@ Rasters are sent when asked; they are not kept in step like objects. New files g
 | Rhino surfaces and meshes to QGIS | An elevation GeoTIFF in map height units: the highest height at each cell centre, no data elsewhere, at most 1,000,000 cells. |
 | QGIS elevation raster to Rhino geometry | The Grasshopper components DEM to Mesh and Raster Sample. |
 
+## Shapefiles
+With a link open, a file is converted into a new linked layer. Without one (`shapefile.py`), its features become Rhino objects with one user-text entry per non-empty attribute. Coordinates are kept, except when they lie more than 20 km from 0,0: then Rhino's 0,0 is set at the data's south-west corner (to 100 m), remembered in the document (`rq_shp_origin`, `rq_shp_crs`) for later imports. Latitude/longitude files are converted to their UTM zone. A feature without usable geometry is listed with its number and reason.
+
 ## Far from the origin
 Coordinates are stored in double precision on both sides, and QGIS display shapes are meshed near Rhino's 0,0. Measured up to 1,000 km from 0,0 (`tests/e2e/g21_gui.py`): QGIS vertices within 0.0001 mm of the true position, and a line edited in QGIS came back within 0.000001 mm. **Rhino itself** draws and models poorly far from 0,0. The remedy is the link origin (anchor): keep the model near 0,0 and put 0,0 at the site. Objects beyond 20 km are reported (`W_FAR_FROM_ORIGIN`), imports too, with the advice to use *Place model on map* keeping the map positions. A model deliberately drawn in map coordinates (origin 0,0) is not reported.
 

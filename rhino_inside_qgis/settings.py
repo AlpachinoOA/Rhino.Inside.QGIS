@@ -33,12 +33,6 @@ class Settings:
     def set_log_level(self, value: str) -> None:
         self._set("log_level", value)
 
-    def use_rhino_plugin(self) -> bool:
-        """Off by default: loading the plug-in changes the user's Rhino registration."""
-        return str(self._get("use_rhino_plugin", False)).lower() in ("true", "1")
-
-    def set_use_rhino_plugin(self, value: bool) -> None:
-        self._set("use_rhino_plugin", bool(value))
 
     def script_folder(self) -> str:
         return str(self._get("script_folder", "") or "")

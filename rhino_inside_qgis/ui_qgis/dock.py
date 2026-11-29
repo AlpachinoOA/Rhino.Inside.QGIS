@@ -47,7 +47,7 @@ class RhinoDock(QDockWidget):
         tabs.addTab(self.layers_tab, tr("Layers"))
         self.issues_tab = IssuesTab(controller, actions.export_diagnostics, actions.show_in)
         tabs.addTab(self.issues_tab, tr("Issues"))
-        self.settings_tab = SettingsTab(controller, settings, actions.log_file, actions.load_rhino_plugin)
+        self.settings_tab = SettingsTab(controller, settings, actions.log_file)
         tabs.addTab(self.settings_tab, tr("Settings"))
         self.tabs = tabs
         outer.addWidget(tabs)

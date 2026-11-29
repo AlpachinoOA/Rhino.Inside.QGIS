@@ -1,14 +1,59 @@
 # Rhino.Inside.QGIS
 
-Rhino 8 and Grasshopper running **inside the QGIS process**, with a **live two-way link** between QGIS layers and Rhino objects, covering Rhino geometry types (Brep, Mesh, SubD, points, curves, lines and more) and their **key-value attributes**, with a **UI in both applications**.
+**Rhino 8 and Grasshopper running inside QGIS, with a live two-way link.** Draw in Rhino and it appears on the map with its attributes; edit in QGIS and Rhino follows. Windows only.
 
-Status: **M1–M9 passed on automated tests** (hands-on testing deferred to the end). The live link works both ways with all supported Rhino geometry and key-value attributes. Edits sync in under 0.5 s on small links and 1.4–2.6 s with 10,000 objects. A dockable Rhino panel with RQ commands is optional. Grasshopper has 14 QGIS components with tracking. Technical hardening (M10) is done, but **it is not release-ready** ([blockers](docs/13-TRACEABILITY.md#release-blockers)). Progress: [milestones](docs/07-MILESTONES.md#progress-tracker).
+> **Status: test build 0.1.0.** Checked by automated tests; broad hands-on testing is still to come, and it is [not release-ready](docs/13-TRACEABILITY.md#release-blockers). Keep backups.
+
+![The QGIS Link panel docked in Rhino](docs/images/rhino-panel.png)
+
+## What it does
+- **Live link:** Rhino geometry (points, curves, arcs, surfaces, Breps, meshes, SubD, blocks and more) and its key-value attributes, both ways, stored in an ordinary GeoPackage. 3D styling and layer looks travel with the file.
+- **Placed correctly:** any projected coordinate system, with an anchor that keeps the Rhino model near 0,0. QGIS coordinates were measured within 0.0001 mm up to 1,000 km out.
+- **In Rhino:** a docked panel to sync, place the model, edit object keys as a table, manage the key list, and review conflicts.
+- **Data in and out:** shapefile import (also without a link: each attribute becomes a Rhino key-value), rasters as positioned pictures or elevation rasters.
+- **Grasshopper:** components to read and write layers, a **Live Table** with a field calculator, shapefile and raster tools, **styling of QGIS layers** (fill, lines, points, colour by value, labels, 3D), and a **QGIS Samples** component with explained examples.
+
+## Requirements
+Windows 10/11 (64-bit), QGIS 3.40 LTR, Rhino 8 (your own licence), .NET 8 Desktop Runtime. No Rhino files are part of this project.
+
+## Install and start
+1. Close QGIS and Rhino and run `RhinoInsideQGIS-Setup-<version>.exe` (build it as below).
+
+   ![Setup](docs/images/setup.png)
+2. In QGIS open the **Rhino.Inside** panel and press **Start Rhino**.
+3. In the **QGIS Link** panel in Rhino press **New link from this model**, or create the link in QGIS.
+
+The [user guide](docs/USER-GUIDE.md) covers everything else.
+
+## Build from source
+Needs QGIS 3.40, Rhino 8 and the .NET 8 SDK. The bundled Python packages go in `vendor/site` ([versions](spikes/requirements-m1.txt)).
+
+```powershell
+dotnet build dotnet/RhinoQgis.Rhino/RhinoQgis.Rhino.csproj -c Release
+```
+```powershell
+dotnet build dotnet/RhinoQgis.GH/RhinoQgis.GH.csproj -c Release
+```
+```powershell
+python tools/build_zip.py
+```
+```powershell
+python tools/build_installer.py
+```
+
+## Tests
+```powershell
+python -m unittest discover -s tests/unit -t .
+```
+End-to-end suites (`tests/e2e`) drive a real QGIS with a hosted Rhino, one suite per run: `python spikes/m1_run_cycles.py 1 <new-empty-folder> g22`. Close QGIS first.
+
+## Licence
+See [LICENSE](LICENSE). Third-party parts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Rhino and Grasshopper are products of Robert McNeel & Associates; QGIS is a project of QGIS.org. This project is not affiliated with either.
 
 ## Documents
 
 | Document | Contents |
 |---|---|
-| [CLAUDE.md](CLAUDE.md) | Entry point and rules for AI agents |
 | [01 Requirements](docs/01-REQUIREMENTS.md) | Scope, requirements, non-goals |
 | [02 Architecture](docs/02-ARCHITECTURE.md) | Hosting, bridge, modules, interfaces |
 | [03 Geometry](docs/03-GEOMETRY.md) | Dual representation and per-type matrix |
@@ -49,16 +94,6 @@ Simple types (points, polylines, planar polygons) can be edited from either side
 | D-09 | QGIS UI in PyQt; Rhino UI in Eto, then a small C# plugin for docking | Early UI without a build step | V-08 shows a plugin is needed from the start |
 | D-10 | Grasshopper components in C#, going through the controller | Custom types, tracking, and one set of write rules | V-23 fails |
 | D-11 | Ship a setup `.exe` last | Package only a working product | never |
-
-## Environment (checked on the development machine, 2026-11-28)
-
-| Component | Version |
-|---|---|
-| OS | Windows 11 |
-| QGIS | 3.40.15 LTR (Qt5, Python 3.12) |
-| Rhino | 8.32.26160.13001 |
-| .NET Desktop Runtime | 8.0.31 (9.x also installed) |
-| pythonnet, rhinoinside | not in QGIS site-packages; pinned in [requirements](spikes/requirements-m1.txt), installed to `vendor/site` |
 
 ## Glossary
 

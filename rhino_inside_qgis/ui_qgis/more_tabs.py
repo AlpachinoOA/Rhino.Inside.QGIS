@@ -76,7 +76,13 @@ class LayersTab(QWidget):
         self.every_layer = QCheckBox(tr("Sync everything drawn in Rhino, on any layer"))
         self.every_layer.setObjectName("allLayers")
         self.every_layer.clicked.connect(controller.set_all_layers)
+        self.by_height = QCheckBox(tr("Draw by height (higher objects on top, as in a top view)"))
+        self.by_height.setObjectName("drawByHeight")
+        self.by_height.setToolTip(tr("Features are drawn from low to high, and the linked layers are put in order "
+                                     "of their height at each push or pull. Layers you rearrange yourself stay."))
+        self.by_height.clicked.connect(controller.set_draw_by_height)
         layout.addWidget(self.every_layer)
+        layout.addWidget(self.by_height)
         self.auto_save = QCheckBox(tr("Auto-save what a sync writes into QGIS"))
         self.auto_save.setObjectName("autoSave")
         self.auto_save.setToolTip(tr("Layers with your own unsaved edits are never saved for you."))
@@ -174,6 +180,7 @@ class LayersTab(QWidget):
         _fill(self.table, rows)
         self.auto_save.setChecked(settings.auto_commit)
         self.every_layer.setChecked(settings.all_layers)
+        self.by_height.setChecked(settings.draw_by_height)
         self.accuracy.setValue(settings.curve_accuracy_mm)
         for line, info in enumerate(link.layers):
             box = QComboBox()

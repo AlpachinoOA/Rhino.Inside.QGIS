@@ -648,6 +648,15 @@ class Controller:
 
         return self._link_action("Sync every layer", run)
 
+    def set_draw_by_height(self, on: bool) -> bool:
+        def run():
+            self._need_link()
+            self._link.set_draw_by_height(on)
+            self._set(link_summary="QGIS draws higher objects on top." if on
+                      else "QGIS draws in the order of its layer list and features.")
+
+        return self._link_action("Draw by height", run)
+
     def set_auto_commit(self, on: bool) -> bool:
         def run():
             self._need_link()

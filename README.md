@@ -26,6 +26,7 @@ Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving b
 | | |
 |---|---|
 | 🔁 **Live two-way link** | Points, curves, arcs, surfaces, Breps, meshes, SubD, blocks and more. Keys added, changed or deleted on one side show on the other. |
+| ⬆️ **Top view that makes sense** | The QGIS map draws higher things on top, within each layer and between layers. |
 | 📍 **Correct placement** | Any projected coordinate system, with an anchor that keeps your model near 0,0. QGIS coordinates were measured within 0.0001 mm up to 1,000 km out. |
 | 🧱 **Nothing flattened away** | The exact Rhino geometry is stored with every feature, next to a shape QGIS can draw, query and analyse. |
 | 🗂️ **An ordinary GeoPackage** | Open it in any QGIS project: layers, styles and 3D come along. |

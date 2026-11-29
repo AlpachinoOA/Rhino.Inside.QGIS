@@ -191,6 +191,13 @@ With the live link this happens at once; otherwise at the next push or pull. A n
 - One link and one Rhino document at a time. Opening another document stops the link.
 - Grasshopper Player is not supported.
 
+## Draw by height
+New links draw the 2D map like a top view: higher things on top. Switch it on or off with **Draw by height** on the **Layers** tab.
+- Within a layer, features are drawn from low to high, by each feature's highest point. This follows edits by itself and is saved with the layer's style in the GeoPackage.
+- Between layers QGIS can only draw one whole layer over another. At each push or pull (not during live edits) the linked layers are ordered by their typical height. If you rearrange them yourself, your order stays. When two layers' objects interleave in height, no layer order shows both correctly; use the 3D view.
+- A drawing order you set on a layer is left alone, and layers over 50,000 features are not sorted.
+- On the 17,100-feature test model: reordering the layers took 0.7 s per push or pull, and a redraw of the whole map 0.1 to 0.3 s longer (about 1.5 to 1.8 s in all).
+
 ## 3D view
 Linked layers are already set up for 3D with real heights. Open it with *View -> 3D Map Views -> New 3D Map View*. Your own 3D settings on a layer are kept.
 

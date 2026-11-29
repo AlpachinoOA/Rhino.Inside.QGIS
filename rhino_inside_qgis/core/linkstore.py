@@ -49,6 +49,7 @@ class LinkSettings:
     # how far a curve's display copy may stray from the curve; 0 = by the quality setting
     curve_accuracy_mm: float = 0.0
     auto_commit: bool = False  # save what a sync writes into QGIS
+    draw_by_height: bool = False  # QGIS draws higher things on top (new links switch it on)
     layer_directions: Mapping[str, str] = field(default_factory=dict)  # table -> restricted direction
 
     def __post_init__(self):

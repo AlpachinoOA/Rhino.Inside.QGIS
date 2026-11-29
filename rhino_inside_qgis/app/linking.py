@@ -129,6 +129,12 @@ class ActiveLink:
     def set_all_layers(self, on):
         self._store_settings(replace(self.settings, all_layers=bool(on)))
 
+    def set_draw_by_height(self, on):
+        self._store_settings(replace(self.settings, draw_by_height=bool(on)))
+        apply = getattr(self.qgis, "apply_draw_order", None)
+        if apply:
+            apply()
+
     def set_auto_commit(self, on):
         self._store_settings(replace(self.settings, auto_commit=bool(on)))
 
@@ -314,6 +320,11 @@ class ActiveLink:
             if issues:
                 result.issues.extend(issues)
                 self._after_write()
+        # after a whole push or pull only: live edits are never slowed by this
+        if scope is None and result.applied and getattr(self.settings, "draw_by_height", False):
+            apply = getattr(self.qgis, "apply_draw_order", None)
+            if apply:
+                apply()
         if not self.saved_as():
             self.remember_rhino_file()
         return result

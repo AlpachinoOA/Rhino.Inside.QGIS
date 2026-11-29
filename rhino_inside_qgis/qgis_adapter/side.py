@@ -1,4 +1,5 @@
 """The QGIS Side: linked GeoPackage layers. All writes go to the edit buffer."""
+import logging
 import hashlib
 import json
 import uuid as uuidlib
@@ -8,7 +9,7 @@ from qgis.core import (QgsWkbTypes, QgsUnitTypes, NULL, QgsCoordinateReferenceSy
                        QgsProject, QgsVectorLayer)
 from qgis.PyQt.QtCore import QByteArray
 
-from . import file_styles, view3d
+from . import draw_order, file_styles, view3d
 from ..core import linkstore, payload
 from ..core.hashing import geometry_hash
 from ..core.model import Issue, ObjectRecord, OperationKind, OpResult, Severity
@@ -24,6 +25,8 @@ from .values import is_null
 GROUP_NAME = "Rhino link"
 UNSUPPORTED = "unsupported"
 
+
+log = logging.getLogger(__name__)
 
 def _problem(uuid, code, message, severity=Severity.ERROR, action=""):
     return Issue(severity, code, message, action, uuid)
@@ -103,6 +106,8 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         for layer in self.layers.values():
             _hide_system_fields(layer)
         self.text_table = self._open_texts()
+        for table in self.layers:
+            self._order_features(table)
         self.store_styles()
         self.listen()
 
@@ -122,6 +127,29 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         root = QgsProject.instance().layerTreeRoot()
         (root.findGroup(GROUP_NAME) or root.insertGroup(0, GROUP_NAME)).addLayer(layer)
         return layer
+
+    # -- draw by height ----------------------------------------------------------
+    def _order_features(self, table):
+        """Only a link that asks for it is touched; switching off is apply_draw_order."""
+        if getattr(self.settings, "draw_by_height", False):
+            try:
+                draw_order.order_features(self._layer(table))
+            except Exception:  # a display nicety must never break the link
+                log.warning("The drawing order of %s was not set", table, exc_info=True)
+
+    def apply_draw_order(self, layers_too=True):
+        """Brings features and, with ``layers_too``, the linked layers into the order
+        the link asks for."""
+        on = bool(getattr(self.settings, "draw_by_height", False))
+        try:
+            found = [self._layer(table) for table in self.layers]
+            changed = [layer for layer in found if draw_order.order_features(layer, on)]
+            if on and layers_too:
+                draw_order.order_layers(found, GROUP_NAME)
+            if changed:
+                self.store_styles()
+        except Exception:
+            log.warning("The drawing order was not updated", exc_info=True)
 
     def store_styles(self):
         """Keeps the file's copy of every linked layer's look up to date."""
@@ -177,6 +205,7 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         layer = self.layers[info.table] = self._open(info.table)
         _hide_system_fields(layer)
         view3d.enable(layer)
+        self._order_features(info.table)
         file_styles.store(self.path, info.table, layer)
         if self._watchers:
             self._watch_layer(layer)

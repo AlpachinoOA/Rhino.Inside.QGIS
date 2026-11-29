@@ -6,6 +6,7 @@ RQ_PROFILE=1 writes the heaviest functions of each action to spikes/profile.txt.
 Run through spikes/m1_run_cycles.py with suite g16 and a NEW profile folder.
 """
 import cProfile
+from dataclasses import replace
 import io
 import os
 import pstats
@@ -231,9 +232,49 @@ def attribute_list_actions():
         control().attribute_apply("add", table=table, key="status", type="text"), str(control().state.issues[-2:])))
 
 
+def what_draw_by_height_costs():
+    """The time to put layers in order, and one whole map redraw with and without sorting."""
+    from qgis.core import QgsMapRendererSequentialJob, QgsMapSettings, QgsRectangle
+    from qgis.PyQt.QtCore import QSize
+
+    qgis_side = link().qgis
+    layers = [layer(t) for t in qgis_side.layers]
+
+    def redraw():
+        settings = QgsMapSettings()
+        settings.setLayers(layers)
+        settings.setDestinationCrs(layers[0].crs())
+        box = QgsRectangle()
+        for item in layers:
+            item.updateExtents()
+            box.combineExtentWith(item.extent())
+        settings.setExtent(box)
+        settings.setOutputSize(QSize(1600, 1000))
+        best = []
+        for _ in range(3):
+            began = time.perf_counter()
+            job = QgsMapRendererSequentialJob(settings)
+            job.start()
+            job.waitForFinished()
+            best.append(time.perf_counter() - began)
+        return round(sorted(best)[1], 2)
+
+    qgis_side.settings = replace(qgis_side.settings, draw_by_height=False)
+    qgis_side.apply_draw_order()
+    timings["map redraw, unsorted"] = redraw()
+    qgis_side.settings = replace(qgis_side.settings, draw_by_height=True)
+    from rhino_inside_qgis.qgis_adapter import draw_order
+
+    timed("draw order: sort the layers", lambda: (__import__("rhino_inside_qgis.qgis_adapter.side", fromlist=["x"]).GROUP_NAME and draw_order.order_layers(layers, "Rhino link"), None)[1])
+    qgis_side.apply_draw_order()
+    timings["map redraw, by height"] = redraw()
+    save()
+    return {k: v for k, v in timings.items() if "redraw" in k or "draw order" in k}
+
+
 def install():
     install_and_start()
 
 
 run([install, open_the_model, block_results_match_the_full_computation, link_it, second_sync_changes_nothing, going_live, everyday_actions,
-     attribute_list_actions])
+     attribute_list_actions, what_draw_by_height_costs])

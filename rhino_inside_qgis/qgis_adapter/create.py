@@ -205,7 +205,7 @@ def create_link(path, crs, origin, rhino_metres_per_unit, rhino_units, sources=(
             vertical_crs=vcrs.as_text(up), z_unit_scale=z_scale,
             unit_scale=scale, rhino_units=rhino_units, tolerance=CHANGE_TOLERANCE_METRES / metres_per_unit(crs),
             proxy_mode=proxy_mode, quality=quality, new_keys=new_keys, curves=curves,
-            all_layers=bool(all_layers))
+            all_layers=bool(all_layers), draw_by_height=True)
         schema = Registry()
         planned += adopted
         for info, layer in planned:

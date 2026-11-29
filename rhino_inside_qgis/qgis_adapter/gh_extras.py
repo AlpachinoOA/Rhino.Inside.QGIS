@@ -56,6 +56,7 @@ class GhExtras:
                    "by_field": styling.colour_from_field, "labels": styling.set_labels,
                    "three_d": styling.set_3d}
         result = actions[kind](layer, **options)
+        self._order_features(table)  # a new renderer starts without it
         if layer.source().startswith(self.path):  # the look travels with the link file
             file_styles.store(self.path, table, layer)
         return result

@@ -114,7 +114,7 @@ class AttributeFields:
                 self._issues.append(Issue(
                     Severity.WARNING, "W_ORPHANED_ATTRIBUTE",
                     f"The field for '{attribute.key}' in '{table}' is missing; the key is not synced.",
-                    "Restore the field, or delete the attribute in the attribute list."))
+                    "Save the layer to remove the key from Rhino too, or undo the deletion."))
 
     def _attributes_of(self, table, feature, items=None):
         result = {}

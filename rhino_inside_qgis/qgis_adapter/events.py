@@ -103,11 +103,23 @@ class LayerEvents:
             if not quiet["commit"] and not quiet["rollback"]:
                 self._emit(ChangeKind.RESCAN)
 
+        deleting = []  # fields the pending save removes
+
         def before_commit(*_):
             quiet["commit"] = True
+            deleting.clear()
+            buffer = layer.editBuffer()
+            if buffer is not None:
+                saved = layer.dataProvider().fields()
+                deleting.extend(saved.at(i).name() for i in buffer.deletedAttributeIds()
+                                if 0 <= i < saved.count())
 
         def after_commit(*_):
             quiet["commit"] = False
+            if deleting:  # saved for good: Rhino follows at the next sync (at once when live)
+                self._removed_fields.update((table, name) for name in deleting)
+                deleting.clear()
+                self._emit(ChangeKind.RESCAN)
 
         def before_rollback(*_):
             quiet["rollback"], quiet["discarding"] = True, layer.isModified()

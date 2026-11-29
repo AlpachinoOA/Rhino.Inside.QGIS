@@ -308,6 +308,16 @@ namespace RhinoQgis
                 _newLink.Visible = _start.Visible = running && !linked;
                 if (!linked) _anchorFilled = false;
 
+                // after a sync or a change of the link, shown keys and values may be old
+                var synced = Reply.TextOf(state, "changes") + "|" + linked;
+                if (synced != _syncedAt)
+                {
+                    _syncedAt = synced;
+                    _selectionDirty = true;
+                    if (linked && _nav.Index == KeysTab) RefreshAttributes();
+                    if (linked && _nav.Index == LayersTab) RefreshLayers();
+                }
+
                 var conflicts = state.GetProperty("conflicts").EnumerateArray().Select(c => c.GetString()!).ToList();
                 _conflicts.SetItems(conflicts);
 

@@ -85,7 +85,7 @@ If the Rhino file has an Earth anchor, *From Rhino's Earth anchor* fills everyth
 - With thousands of objects, a sync into Rhino takes seconds, during which both programs wait.
 
 ## Import a shapefile
-**In Rhino** (Sync tab -> **Import shapefile**, or command `RQImportShp`):
+**In Rhino** (*File -> Import* and choose ESRI Shapefile, the Sync tab's **Import shapefile**, or command `RQImportShp`). Rhino must have been opened from QGIS. *File -> Import* offers the type after the new plug-in has loaded once:
 - **With a link open**, the file becomes a new linked layer in the link's coordinate system, on the Rhino layer `Imported::<name>`.
 - **Without a link**, its features become Rhino objects on `Imported::<name>`, each attribute written as a Rhino key-value. If the coordinates are far from 0,0, Rhino's 0,0 is moved to the data; this is saved in the Rhino file so that later imports line up.
 
@@ -163,17 +163,29 @@ Open Grasshopper **from QGIS** so that the **QGIS** tab is there. Start with **Q
 
 **Writing has two steps, as in QGIS.** **Apply** puts changes *into* QGIS: you see them and can undo them, but they are not yet in the file. To keep them, right-click the component and tick **Save after writing**, use **Save QGIS Edits**, or switch on auto-save for the link. A component only previews until Apply is on and never applies unchanged inputs twice; if its features were changed by hand it says so (*Apply again* overwrites).
 
+- **QGIS Reference:** select features in QGIS and double-click it (right-click for the Rhino selection, or to add). The definition keeps hold of them, and their shapes and values follow edits.
 - **Live Table:** give it a layer and double-click it. Edit cells; click a header to sort and see statistics; **Field calculator** (any QGIS expression, preview first, all rows or the selected ones); **Set value** on many rows; **New column**; **Select** or **Zoom** in QGIS; **Copy** to a spreadsheet.
 - **Shapefile:** a file path gives its geometry, keys and values at once; **Import** brings it in.
 - **Styling** (group Style): **Layer Style** (fill, outline, line type, hatch, point shape and size, opacity, visibility), **Colour by Value**, **Colour From Key** (single elements take the colour written in one of their keys), **Layer Labels**, **Layer 3D Style**. While Apply is on, changes show in QGIS at once. Only the look changes, never the data, and it is saved with the link file.
 - **Rhino commands:** `RQPanel`, `RQImportShp`, `RQPush`, `RQPull`, `RQPause`, `RQSelectInQgis`, `RQZoomQgis`, `RQLink`, `RQUnlink`, `RQDiagnostics`.
+
+## Adding and deleting keys and fields
+| You do | The other side |
+|---|---|
+| Add a key in Rhino | a field appears in QGIS |
+| Add a field in QGIS | the Rhino panel lists it for selected objects; objects get the key once it has a value |
+| Delete a field in QGIS **and save the layer** | the key is removed from the Rhino objects |
+| Remove a key from **all** Rhino objects of a layer | the field is removed from QGIS (keys you gave a type or settings stay) |
+| Delete a key in the panel's Key list | both sides |
+
+With the live link this happens at once; otherwise at the next push or pull. A new link made in QGIS now adds new keys automatically; an existing link keeps its setting (*Attributes* tab, "New keys and fields").
 
 ## Safety
 - Open link files only from people you trust. The plugin checks their contents, but stored Rhino geometry is read by Rhino itself.
 - Grasshopper definitions can run any code. Open only trusted ones.
 
 ## Known limits
-- Large models: on a 14,400-object test model (2,100 blocks, 17,100 QGIS features) a new link took 27 s, going live 5 s, a preview 5 s, opening the attribute list 2 s, and a live edit froze both applications for 0.3 to 0.5 s (about 1 s after changing 550 objects at once; more the first time a Rhino layer is drawn on). A click took 0.2 to 0.3 s. A progress window shows during the long ones. Closing QGIS took 5 to 80 s in test runs; stack dumps show the wait inside Rhino's own shutdown.
+- Large models: on a 14,400-object test model (2,100 blocks, 17,100 QGIS features) a new link took 27 s, going live 5 s, a preview 5 s, opening the attribute list 2 s, and a live edit froze both applications for 0.3 to 0.5 s (about 1 s after changing 550 objects at once; more the first time a Rhino layer is drawn on). A click took 0.2 to 0.3 s. A progress window shows during the long ones.
 - Large transfers block both applications; **Cancel** keeps what was done, and the rest stays pending.
 - A first pull of several hundred solids takes tens of seconds.
 - One link and one Rhino document at a time. Opening another document stops the link.
@@ -183,6 +195,8 @@ Open Grasshopper **from QGIS** so that the **QGIS** tab is there. Start with **Q
 Linked layers are already set up for 3D with real heights. Open it with *View -> 3D Map Views -> New 3D Map View*. Your own 3D settings on a layer are kept.
 
 ## Troubleshooting
+**QGIS takes very long to close:** Rhino's *Update Available* reminder, hidden behind QGIS, used to hold up closing. The plugin now dismisses it while closing; Rhino shows it again next time.
+
 **Grasshopper says it found two identical `RhinoQgis.GH.gha` files:** an older, separate registration of the Rhino plug-in is still there. Press *Load* on the copy in the `rhino-inside-qgis` package folder, then close Rhino and QGIS and run setup again; it removes that registration.
 
 *Issues → Export diagnostics* makes a ZIP with logs and issue codes, without attribute values or geometry. Check it before sharing.

@@ -891,6 +891,10 @@ class RhinoSide(DocumentEvents):
             document.EndUndoRecord(undo)
         return changed
 
+    def selected_layer_paths(self):
+        document = self.document()
+        return {self._layer_path(document, obj) for obj in self._selected()}
+
     def rename_selection_text(self, old, new) -> int:
         """Renames one key on the selected objects; each keeps its own value."""
         for key in (old, new):

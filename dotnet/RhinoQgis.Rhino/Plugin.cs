@@ -9,7 +9,9 @@ using Rhino.UI;
 
 namespace RhinoQgis
 {
-    public class RqPlugin : PlugIn
+    /// <summary>A file import plug-in, so that Rhino's Import command offers shapefiles. It
+    /// also registers the panel; commands work as in any plug-in.</summary>
+    public class RqPlugin : FileImportPlugIn
     {
         public override PlugInLoadTime LoadTime => PlugInLoadTime.WhenNeeded;
 
@@ -17,6 +19,28 @@ namespace RhinoQgis
         {
             Panels.RegisterPanel(this, typeof(RqPanel), "QGIS Link", PanelIcon.Make());
             return LoadReturnCode.Success;
+        }
+
+        protected override Rhino.PlugIns.FileTypeList AddFileTypes(Rhino.FileIO.FileReadOptions options)
+        {
+            var types = new Rhino.PlugIns.FileTypeList();
+            types.AddFileType("ESRI Shapefile (*.shp)", "shp");
+            return types;
+        }
+
+        protected override bool ReadFile(string filename, int index, RhinoDoc doc, Rhino.FileIO.FileReadOptions options)
+        {
+            if (!Bridge.Connected)
+            {
+                RhinoApp.WriteLine("Importing a shapefile needs QGIS: open Rhino from the QGIS Rhino.Inside panel.");
+                return false;
+            }
+            var reply = Bridge.Call("import_shapefile", new { path = filename });
+            var report = reply.Ok ? Reply.TextOf(reply.Data, "report") : reply.Error;
+            RhinoApp.WriteLine(report);
+            // problems must be seen, not only written to the command line
+            if (!reply.Ok || report.Contains("problem") || report.Contains("not imported")) Actions.Tell(report);
+            return reply.Ok;
         }
     }
 

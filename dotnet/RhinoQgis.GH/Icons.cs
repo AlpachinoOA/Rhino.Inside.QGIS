@@ -236,6 +236,12 @@ namespace RhinoQgis.GH
                     Lines(g, pen, 5, 9, 5, 16, 12, 20, 19, 16, 19, 9);
                     g.DrawLine(pen, 12, 13, 12, 20);
                     break;
+                case "QGIS Reference":
+                    g.DrawEllipse(pen, 6, 6, 12, 12);
+                    g.FillEllipse(Brushes.Gold, 10, 10, 4, 4);
+                    foreach (var tick in new[] { new[] { 12f, 3f, 12f, 8f }, new[] { 12f, 16f, 12f, 21f }, new[] { 3f, 12f, 8f, 12f }, new[] { 16f, 12f, 21f, 12f } })
+                        Lines(g, pen, tick);
+                    break;
                 case "QGIS Samples":
                     g.DrawString("?", new Font("Segoe UI", 17f, FontStyle.Bold, GraphicsUnit.Pixel), white, 6, 1);
                     break;

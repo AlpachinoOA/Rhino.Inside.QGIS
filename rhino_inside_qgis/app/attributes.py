@@ -10,7 +10,7 @@ from typing import List
 from ..core import linkstore
 from ..core.hashing import attribute_hashes
 from ..core.csv_export import write_csv
-from ..core.model import TEXT_KIND, Operation, OperationKind
+from ..core.model import TEXT_KIND, Issue, Operation, OperationKind, Severity
 from ..core.reconcile import Baseline, SideBaseline
 from ..core.schema import (DIRECTIONS, GEOMETRY_PREFIX, PROPERTIES, PROPERTY_PREFIX, SchemaError,
                            check_key, check_user_key, display_key, field_name_for, plain_key)
@@ -150,6 +150,77 @@ class AttributeService:
             self.link.unsaved = True
             self.link.persist_if_committed()
         return len(waiting)
+
+    # -- deletes made in one application reach the other ------------------------
+    def follow_removed_fields(self) -> list:
+        """A field deleted (and saved) in QGIS removes its key from the Rhino objects.
+        Returns Issues that say what happened."""
+        take = getattr(self.link.qgis, "take_removed_fields", None)
+        found = []
+        for table, name in sorted(take() if take else ()):
+            if table not in {l.table for l in self.link.layers}:
+                continue
+            item = self.schema.by_field(table, name)
+            if item is None or name in self.link.qgis.field_names(table):
+                continue  # already handled, or replaced by a field of the same name
+            records = self._scan()
+            uuids = self._table_uuids(records, table)
+            in_rhino = self._rhino_values(records, table, item.key)
+            label = display_key(item.key)
+            if item.property_name or item.direction in ("to_qgis", "ignore"):
+                in_rhino = {}  # Rhino computes or owns these: nothing is removed there
+            elif in_rhino and self.link.rhino.locked(set(in_rhino)):
+                found.append(Issue(Severity.WARNING, "W_FIELD_DELETE",
+                                   f"The field '{name}' was deleted in QGIS, but some Rhino objects that have "
+                                   f"'{label}' are locked or hidden.",
+                                   "Unlock them, then delete the key in the Rhino panel's key list."))
+                continue
+            linkstore.backup(self.link.path)
+            if in_rhino:
+                self._write_rhino({u: {item.key: None} for u in in_rhino})
+            self.schema.remove(item.attr_id)
+            self._rewrite_baselines(uuids, item.key)
+            self.link.unsaved = True
+            found.append(Issue(Severity.INFO, "I_KEY_REMOVED",
+                               f"'{label}' was deleted in QGIS: removed from {len(in_rhino)} Rhino object(s).",
+                               "Rhino's Undo brings the values back there." if in_rhino else ""))
+        return found
+
+    def drop_unused_keys(self, candidates) -> list:
+        """``candidates``: (table, key) pairs that a sync has just removed from a QGIS
+        feature because Rhino removed them. When no object has the key any more, its
+        field goes too. Keys carrying settings or a type of their own are kept: they
+        were set up on purpose. Returns (Issues, pairs to try again after saving)."""
+        found, later = [], []
+        records = None
+        for table, key in sorted(candidates):
+            item = self.schema.by_key(table, key)
+            if (item is None or item.property_name or key.startswith((GEOMETRY_PREFIX, PROPERTY_PREFIX))
+                    or item.direction != "both" or item.type != "text" or item.status == "orphaned"
+                    or any(getattr(item, name) for name in ("alias", "description", "required", "default",
+                                                            "allowed", "unit"))):
+                continue
+            records = self._scan() if records is None else records
+            if self._rhino_values(records, table, key) or self.link.qgis.texts(table, item):
+                continue
+            try:
+                self.link.qgis.require_clean(table)
+            except SchemaError:
+                later.append((table, key))
+                continue
+            linkstore.backup(self.link.path)
+            uuids = self._table_uuids(records, table)
+            if item.field:
+                self.link.qgis.delete_field(table, item.field)
+            self.schema.remove(item.attr_id)
+            self._rewrite_baselines(uuids, key)
+            self.link.unsaved = True
+            found.append(Issue(Severity.INFO, "I_KEY_REMOVED",
+                               f"No Rhino object has '{display_key(key)}' any more: its field was removed "
+                               f"from '{table}'.", "Adding the key again in Rhino brings the field back."))
+        if take := getattr(self.link.qgis, "take_removed_fields", None):
+            take()  # our own deletions are not the user's
+        return found, later
 
     def approve_all(self) -> int:
         pending = [a for a in self.schema.all() if a.status == "pending"]

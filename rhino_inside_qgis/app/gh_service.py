@@ -99,6 +99,38 @@ class GhService:
         result, truncated = self._quiet(read)
         return {"features": result, "truncated": truncated}
 
+    # -- references: chosen objects a definition keeps hold of ---------------------
+    def selected_features(self, side="qgis"):
+        """Identities of the linked objects selected in QGIS or in Rhino."""
+        if side not in ("qgis", "rhino"):
+            raise GhError(f"Unknown side '{side}'.")
+        chosen = (self.link.qgis if side == "qgis" else self.link.rhino).get_selection()
+        return {"uuids": sorted(chosen)}
+
+    def referenced(self, uuids):
+        """What the referenced objects are now, in the given order, with their layer."""
+        uuids = list(uuids)
+
+        def read():
+            records = self._records(uuids)
+            hidden, result = {}, []
+            for identity in uuids:
+                record = records.get(identity)
+                if record is None:
+                    continue
+                table = self.link.table_of(record)
+                if table not in hidden:
+                    hidden[table] = self._excluded(table)
+                result.append({"uuid": identity, "table": table, "kind": record.geom_kind,
+                               "geometry": [base64.b64encode(b).decode("ascii")
+                                            for b in self.link.rhino.payloads_of(record)],
+                               "attributes": {k: v for k, v in record.attributes.items()
+                                              if k not in hidden[table]}})
+            return result
+
+        found = self._quiet(read)
+        return {"features": found, "missing": len(uuids) - len(found)}
+
     # -- attribute tables: dense lists, as columns -----------------------------
     def _columns(self, table, keys):
         """The list entries behind the asked-for keys; all synced keys when none are named."""

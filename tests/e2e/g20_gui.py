@@ -53,7 +53,7 @@ def every_component_has_its_own_icon():
     from System.IO import MemoryStream
     from System.Drawing.Imaging import ImageFormat
 
-    numbers = [f"{n:02x}" for n in range(1, 0x2a)]
+    numbers = [f"{n:02x}" for n in range(1, 0x2b)]
     seen = {}
     for number in numbers:
         proxy = Grasshopper.Instances.ComponentServer.EmitObjectProxy(
@@ -165,9 +165,57 @@ def the_live_table_reads_and_writes():
     return {"keys": keys, "unknown feature": problem}
 
 
+def a_reference_keeps_chosen_objects():
+    import Grasshopper
+    from System import Array, Object
+
+    ctx["gh"] = Grasshopper.Kernel.GH_Document()
+    Grasshopper.Instances.DocumentServer.AddDocument(ctx["gh"])
+    Grasshopper.Instances.ActiveCanvas.Document = ctx["gh"]
+    ctx["gh"].Enabled = True
+    component = emit("2a")
+    take = component.GetType().GetMethod("Take")
+
+    def read(index):
+        return [str(v) for v in concrete(component.Params.Output[index]).VolatileData.AllData(True)]
+
+    for table in link().qgis.layers:
+        layer(table).removeSelection()
+    doc().Objects.UnselectAll()
+    problem = str(take.Invoke(component, Array[Object](["qgis", False])))
+    expect("Nothing is selected" in problem, problem)
+    table = next(t for t in link().qgis.layers if layer(t).featureCount() == 5)
+    ids = [f.id() for f in layer(table).getFeatures()]
+    layer(table).selectByIds(ids[:2])
+    expect(str(take.Invoke(component, Array[Object](["qgis", False]))) == "")
+    wait(1.0)
+    first = read(0)
+    expect(len(first) == 2 and set(read(2)) == {table} and len(read(1)) == 2, f"{first} {read(2)} {read(1)}")
+    # it keeps them when the selection changes, and takes more from Rhino
+    layer(table).removeSelection()
+    wait(1.5)
+    expect(sorted(read(0)) == sorted(first), "the reference followed the selection")
+    other = [o for o in objects() if o.Attributes.GetUserString("rq_uuid") not in first][0]
+    doc().Objects.UnselectAll()
+    other.Select(True)
+    expect(str(take.Invoke(component, Array[Object](["rhino", True]))) == "")
+    wait(1.0)
+    expect(len(read(0)) == 3, str(read(0)))
+    # an edit in Rhino reaches the referenced values
+    attributes = other.Attributes.Duplicate()
+    attributes.SetUserString("use", "referenced")
+    doc().Objects.ModifyAttributes(other, attributes, True)
+    for _ in range(80):
+        if "referenced" in read(4):
+            break
+        wait(0.1)
+    expect("referenced" in read(4), str(read(4)))
+    return {"referenced": len(read(0))}
+
+
 def install():
     install_and_start()
 
 
 run([install, start, every_component_has_its_own_icon, every_sample_places_and_wires,
-     the_live_table_reads_and_writes])
+     the_live_table_reads_and_writes, a_reference_keeps_chosen_objects])

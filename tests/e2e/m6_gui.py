@@ -426,12 +426,12 @@ def field_removed_outside_the_plugin():
     item.deleteAttribute(item.fields().indexOf("rolled"))
     expect(item.commitChanges())
     result = transfer("push")
-    expect("W_ORPHANED_ATTRIBUTE" in codes(result), str(codes(result)))
-    expect(text("beta", "rolled") == "yes", "a removed field must not delete Rhino data")
+    # a deletion saved in QGIS reaches Rhino (decided 2026-11-29)
+    expect("I_KEY_REMOVED" in codes(result), str(codes(result)))
+    expect(text("beta", "rolled") is None, "the key stayed in Rhino")
     commit_all()
-    expect(row("rolled").status == "orphaned")
-    must("delete", "rolled", keep_data=False)
-    settled("after orphan removal")
+    expect(not any(r.key == "rolled" for r in control().attribute_rows()), "still in the key list")
+    settled("after a field deleted in QGIS")
 
 
 def export_csv():

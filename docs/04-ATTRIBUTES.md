@@ -36,7 +36,7 @@ Stored in `rq_schema`, one entry per linked layer and key (`core/schema.py`). Th
 
 **Pending** has two forms. A new **Rhino key** has no field; its values are stored with the features and keep syncing, so nothing is lost before approval. A new **QGIS field** is not sent until approved.
 
-**Orphaned** (its field was removed outside the plugin) is not synced in either direction, so removing a field never deletes Rhino data.
+**Orphaned** (its field is missing) is not synced in either direction. When the field was deleted with QGIS's layer editing and **saved**, the next sync (at once when live) removes the key from the Rhino objects of that layer, after a backup of the link file; see [Deletes](#deletes). A field that goes missing any other way never deletes Rhino data.
 
 Derived, not stored: number of objects, distinct count, sample values, invalid count, suggested type.
 
@@ -95,6 +95,13 @@ Every change shows a preview with affected object counts, and is applied as one 
 
 - **New key discovered** in Rhino: policy per link, `ask` (default: pending, values kept in `rq_raw`) or `auto-add as text`.
 - **New field added in QGIS:** pending or auto-add under the same policy.
+## Deletes
+Decided 2026-11-29 after hands-on use: a delete must show on both sides.
+- **QGIS field deleted and saved:** the key leaves the Rhino objects of that layer and the key list (Rhino's Undo restores the values there). Keys that Rhino computes, one-way Rhino-to-QGIS keys and ignored keys leave Rhino unchanged. With locked or hidden objects nothing is removed and it is reported. Unsaved deletions do nothing yet.
+- **Rhino key removed from every object of a layer:** its field is removed from QGIS. Only for plain text keys with no settings and two-way sync; a key set up on purpose (type, alias, required, default, permitted values, unit, description) stays. Clearing it on some objects only empties those cells. With unsaved QGIS edits the field goes after they are saved.
+- **New:** a Rhino key becomes a field, and a QGIS field becomes a key once it has a value (Rhino stores no empty user text); the panel already lists it for selected objects. This follows the link's new-key setting, now "add automatically" by default.
+Checked by `tests/e2e/g23_gui.py`.
+
 - **External changes** (field renamed or removed with QGIS tools or another program): detect on load and on layer signals, mark orphaned, and ask. Never infer a rename silently.
 - Provider schema changes may not be undoable like feature edits and may require no uncommitted edits (V-17). Require a clean layer and make a GeoPackage backup first.
 

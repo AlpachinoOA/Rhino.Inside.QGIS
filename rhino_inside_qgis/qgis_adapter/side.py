@@ -84,6 +84,7 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         self._new_fields = set()  # (table, field) first seen in QGIS, waiting for approval
         self._where = {}  # uuid -> (table, fid), refreshed by every snapshot
         self._connections = []
+        self._removed_fields = set()  # (table, field) deleted and saved, not yet followed
         self._followed, self._deleted = {}, set()  # layers whose deletion is watched
         self._revisions = {}  # table -> count of changes seen
         self._trusting, self._identity_key, self._identity_epoch = False, None, 0
@@ -281,6 +282,14 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         except RuntimeError:
             raise ApplyError("E_LAYER_REMOVED", f"The linked layer '{table}' was removed from the project.")
         return layer
+
+    def take_removed_fields(self):
+        found, self._removed_fields = self._removed_fields, set()
+        return found
+
+    def table_of_identity(self, uuid):
+        where = self._where.get(uuid)
+        return where[0] if where else ""
 
     def has_uncommitted(self):
         return any(layer.isEditable() and layer.isModified() for layer in self.all_layers())

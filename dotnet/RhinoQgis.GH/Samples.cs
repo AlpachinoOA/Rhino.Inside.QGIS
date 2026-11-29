@@ -175,6 +175,15 @@ namespace RhinoQgis.GH
                     SampleCanvas.Wire(name, query, 0);
                     c.Show(SampleCanvas.Out(query, 3), "Values", 760, 40);
                 }),
+            Of("1 · Start here", "Reference QGIS objects",
+                "1  Select features on the map, on any linked layer.\n2  Double-click QGIS Reference: the definition "
+                + "now keeps hold of them, also after saving it.\nIts shapes (G), layers, keys and values follow your "
+                + "edits. Right-click it to add more, to take the Rhino selection instead, or to select them again.", c =>
+                {
+                    var reference = c.Component<QgisReference>(450, 90);
+                    c.Show(SampleCanvas.Out(reference, 2), "Layers", 600, 20);
+                    c.Show(SampleCanvas.Out(reference, 4), "Values", 600, 150);
+                }),
             Of("2 · Attributes", "Edit values in a table",
                 "Type a layer name, then double-click Live Table. Edit any cell: the value goes to QGIS, and to Rhino "
                 + "while the link is live. Changes made in QGIS (also by the field calculator) appear in the table.",

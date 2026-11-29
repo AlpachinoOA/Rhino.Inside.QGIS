@@ -8,6 +8,8 @@ import ctypes
 import logging
 import os
 import sys
+import threading
+from contextlib import contextmanager
 from ctypes import wintypes
 from typing import Callable, List
 
@@ -210,6 +212,57 @@ def _release_objects():
         log.exception("Could not release Rhino objects before closing")
 
 
+# Rhino's own reminders that must not hold up closing. Rhino shows them again next time.
+REMINDERS = ("Update Available",)
+
+
+def _close_reminders() -> int:
+    """Closes Rhino's reminder windows in this process: nobody sees them behind QGIS, and
+    Rhino's shutdown waits for an answer. Nothing is installed or changed."""
+    user32 = ctypes.windll.user32
+    found = []
+    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def look(window, _):
+        process = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(process))
+        if process.value == os.getpid() and user32.IsWindowVisible(window):
+            title = ctypes.create_unicode_buffer(200)
+            user32.GetWindowTextW(window, title, 200)
+            if title.value in REMINDERS:
+                found.append(window)
+        return True
+
+    user32.EnumWindows(kind(look), 0)
+    for window in found:
+        user32.PostMessageW(wintypes.HWND(window), 0x0010, 0, 0)  # WM_CLOSE
+    return len(found)
+
+
+@contextmanager
+def _without_reminders():
+    """While Rhino shuts down, which can itself bring a reminder up, keep closing them.
+    A second thread does it because the shutdown call does not return meanwhile."""
+    finished = threading.Event()
+
+    def watch():
+        while True:
+            try:
+                if _close_reminders():
+                    log.info("Closed a Rhino reminder window while shutting down")
+            except Exception:
+                log.exception("Could not close a Rhino reminder window")
+                return
+            if finished.wait(0.5):
+                return
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        yield
+    finally:
+        finished.set()
+
+
 def dispose() -> None:
     runtime = _runtime()
     if not runtime or runtime.get("core") is None:
@@ -220,6 +273,7 @@ def dispose() -> None:
             runtime["pump"].stop()
         _forget_unsaved_changes()
         _release_objects()
-        core.Dispose()
+        with _without_reminders():
+            core.Dispose()
     except Exception:
         log.exception("Error while shutting Rhino down")

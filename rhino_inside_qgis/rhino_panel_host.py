@@ -56,6 +56,19 @@ class PanelHost:
         result = {"count": count, "values": [{"key": k, "value": v, "varies": v is None}
                                              for k, v in shared.items()], "info": ""}
         uuids = rhino.get_selection()
+        if count:
+            # keys of the selected objects' layers, also those without a value yet
+            link = self._controller.link
+            paths = rhino.selected_layer_paths()
+            known = set(shared)
+            for info in link.layers:
+                if info.rhino_path not in paths:
+                    continue
+                for item in link.state.schema.for_table(info.table):
+                    if item.status == "active" and item.direction != "ignore" and not item.key.startswith("@") \
+                            and item.key not in known:
+                        known.add(item.key)
+                        result["values"].append({"key": item.key, "value": "", "varies": False})
         if len(uuids) == 1:
             result["info"] = self.describe(next(iter(uuids)))
         elif count:

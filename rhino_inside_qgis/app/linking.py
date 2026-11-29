@@ -7,6 +7,7 @@ import os
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 
+from .attributes import AttributeService
 from ..core import linkstore, texts
 from ..core.model import TEXT_KIND, Issue, Severity
 from ..core.schema import display_key
@@ -258,7 +259,11 @@ class ActiveLink:
         # auto-save must never save edits the user has not saved: remember those layers
         auto = self.settings is not None and getattr(self.settings, "auto_commit", False)
         unsaved_before = self.qgis.modified_layers() if auto else set()
+        deletes = []
+        if QGIS in targets or RHINO in targets:
+            deletes = AttributeService(self).follow_removed_fields()
         result = self.session.sync(targets, confirmed, scope, progress)
+        result.issues.extend(deletes)
         # the session's last snapshot saw both sides after the changes were applied
         edited = set(self.qgis.edited_proxies)
         restored = []
@@ -297,6 +302,18 @@ class ActiveLink:
             self.committed()
             for problem in problems:
                 result.issues.append(Issue(Severity.ERROR, "E_AUTO_SAVE", f"QGIS could not save: {problem}"))
+        # keys that Rhino no longer has anywhere take their fields with them
+        candidates = set(self._unused_later)
+        for uuid, key in result.removed:
+            table = getattr(self.qgis, "table_of_identity", lambda _u: "")(uuid)
+            if table:
+                candidates.add((table, key))
+        if candidates:
+            issues, later = AttributeService(self).drop_unused_keys(candidates)
+            self._unused_later = later
+            if issues:
+                result.issues.extend(issues)
+                self._after_write()
         if not self.saved_as():
             self.remember_rhino_file()
         return result
@@ -313,6 +330,7 @@ class ActiveLink:
             self.unsaved = False
 
     _saving_layers = False
+    _unused_later = ()  # (table, key) waiting for their layer to be saved
 
     def committed(self):
         if self._saving_layers:

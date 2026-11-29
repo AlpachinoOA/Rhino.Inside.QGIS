@@ -17,7 +17,7 @@ GH_CALLS = frozenset((
     "info", "layers", "features", "identify", "attribute_values", "attribute_list", "revision",
     "convert_points", "write", "delete", "set_attribute", "define_attribute", "commit", "select",
     "table_read", "table_write", "add_layer", "map_extent", "styles", "filter_features", "raster_sample",
-    "terrain", "convert_crs", "preview_changes", "raster_to_rhino", "raster_from_geometry", "import_shapefile", "read_shapefile", "calculate", "style"))
+    "terrain", "convert_crs", "preview_changes", "raster_to_rhino", "raster_from_geometry", "import_shapefile", "read_shapefile", "calculate", "style", "selected_features", "referenced"))
 
 
 def state_data(state) -> dict:
@@ -67,6 +67,7 @@ class Bridge:
 
     def _cmd_state(self):
         data = state_data(self._controller.state)
+        data["changes"] = getattr(self._controller, "changes", 0)
         data["savedAs"] = getattr(self._controller, "saved_as_path", lambda: "")()
         return {"state": data}
 

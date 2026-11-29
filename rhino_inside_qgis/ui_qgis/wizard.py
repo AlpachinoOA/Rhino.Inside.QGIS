@@ -149,8 +149,8 @@ class NewLinkDialog(QWizard):
         form.addRow(tr("Display quality:"), self.quality)
         self.new_keys = QComboBox()
         self.new_keys.setObjectName("wizardNewKeys")
-        self.new_keys.addItem(tr("Ask me before adding a field"), "ask")
-        self.new_keys.addItem(tr("Add fields automatically"), "add")
+        self.new_keys.addItem(tr("Add them automatically"), "add")
+        self.new_keys.addItem(tr("Ask me first"), "ask")
         form.addRow(tr("New Rhino keys and QGIS fields:"), self.new_keys)
         page.body.addLayout(form)
         return page

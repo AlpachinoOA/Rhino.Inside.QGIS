@@ -74,6 +74,7 @@ class Controller:
         self._gh = None
         self.progress = None  # set by the interface: callable(done, total) -> continue?
         self._busy_depth = 0
+        self.changes = 0
         self._transferring = False
         self._settle_seconds = None
         self._link = None
@@ -489,6 +490,7 @@ class Controller:
     # -- history -------------------------------------------------------------
     def _remember(self, action, result=None):
         """One line in the link's sync history. Never lets a failure reach the user's action."""
+        self.changes += 1  # tells the interfaces that what they show may be out of date
         path = getattr(self._link, "path", None)
         if not path or not os.path.isfile(path):
             return

@@ -27,6 +27,7 @@ class SyncResult:
     scope: Optional[Set[str]] = None  # None: everything was compared
     cancelled: bool = False
     held: list = field(default_factory=list)  # (action, record) kept back by a direction
+    removed: set = field(default_factory=set)  # (uuid, key) that QGIS lost because Rhino did
 
 
 def _snapshot(side: Side, uuids: Optional[Set[str]] = None) -> Dict[str, ObjectRecord]:
@@ -202,6 +203,9 @@ class SyncSession:
             if reported and all(o.ok for o in reported):
                 applied.append(operation)
                 result.applied += 1
+                if target is QGIS and operation.kind is OperationKind.UPDATE_ATTRIBUTES:
+                    result.removed.update((operation.uuid, key) for key, value
+                                          in operation.attribute_changes.items() if value is None)
                 if operation.kind is OperationKind.CREATE:
                     # the source object may still need its identity written onto it
                     adopt = getattr(self.sides[RHINO if target is QGIS else QGIS], "adopt", None)

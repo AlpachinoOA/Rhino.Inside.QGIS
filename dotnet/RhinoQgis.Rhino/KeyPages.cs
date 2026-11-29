@@ -19,6 +19,7 @@ namespace RhinoQgis
         private readonly List<(string Key, string Value, bool Varies)> _selected = new List<(string, string, bool)>();
         private List<(string Key, string Value, bool Varies)> _shownValues = new List<(string, string, bool)>();
         private bool _selectionDirty = true;
+        private string _syncedAt = "";
 
         private Control ObjectPage()
         {

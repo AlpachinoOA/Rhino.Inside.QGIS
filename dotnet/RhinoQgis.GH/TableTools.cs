@@ -167,16 +167,27 @@ namespace RhinoQgis.GH
             if (_layer.Length == 0 || _ids.Count == 0) { _status.Text = "There are no rows to calculate."; return; }
             var (dialog, layout) = NewDialog("Field calculator", 520);
             const string fresh = "(new column…)";
-            var target = new DropDown { DataStore = _keys.Concat(new[] { fresh }).ToList(), SelectedIndex = Math.Max(0, _sortColumn) };
+            // values Rhino computes cannot be written
+            var writable = _keys.Where(k => !k.StartsWith("@property:", StringComparison.Ordinal)).ToList();
+            var target = new DropDown { DataStore = writable.Concat(new[] { fresh }).ToList() };
+            target.SelectedIndex = Math.Max(0, _sortColumn >= 0 && _sortColumn < _keys.Count ? writable.IndexOf(_keys[_sortColumn]) : 0);
             var name = new TextBox { PlaceholderText = "name of the new column", Enabled = false };
             var type = new DropDown { DataStore = Types, SelectedIndex = 0, Enabled = false };
-            target.SelectedIndexChanged += (s, e) => name.Enabled = type.Enabled = target.SelectedIndex == _keys.Count;
-            name.Enabled = type.Enabled = target.SelectedIndex == _keys.Count;
+            target.SelectedIndexChanged += (s, e) => name.Enabled = type.Enabled = target.SelectedIndex == writable.Count;
+            name.Enabled = type.Enabled = target.SelectedIndex == writable.Count;
             var expression = new TextArea { Height = 80, Font = Fonts.Monospace(10), Wrap = true };
             var fields = new DropDown { DataStore = _keys.ToList() };
             fields.SelectedIndexChanged += (s, e) =>
             {
-                if (fields.SelectedIndex >= 0) expression.Text += $"\"{_keys[fields.SelectedIndex]}\"";
+                if (fields.SelectedIndex < 0) return;
+                var text = expression.Text ?? "";
+                var at = Math.Max(0, Math.Min(text.Length, expression.CaretIndex));
+                var piece = $"\"{_keys[fields.SelectedIndex]}\"";
+                if (at > 0 && !char.IsWhiteSpace(text[at - 1]) && text[at - 1] != '(') piece = " " + piece;
+                expression.Text = text.Insert(at, piece);
+                expression.CaretIndex = at + piece.Length;
+                fields.SelectedIndex = -1;  // the same field can be inserted again
+                expression.Focus();
             };
             var chosen = SelectedRows();
             var onlySelected = new CheckBox { Text = $"Only the {chosen.Count} selected row(s)", Enabled = chosen.Count > 0, Checked = chosen.Count > 1 };
@@ -209,13 +220,13 @@ namespace RhinoQgis.GH
             var (results, error) = Evaluate(rows.Select(r => r.Id).ToList(), expression.Text);
             if (error.Length > 0) { _status.Text = error; return; }
             string key;
-            if (target.SelectedIndex == _keys.Count)
+            if (target.SelectedIndex == writable.Count)
             {
                 key = name.Text.Trim();
                 if (key.Length == 0) { _status.Text = "Give the new column a name."; return; }
                 if (!DefineKey(key, Types[type.SelectedIndex])) return;
             }
-            else key = _keys[target.SelectedIndex];
+            else key = writable[target.SelectedIndex];
             WriteColumn(rows.Select(r => r.Id).ToList(), key, results);
         }
 

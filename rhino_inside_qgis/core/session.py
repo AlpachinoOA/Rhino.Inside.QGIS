@@ -3,7 +3,7 @@ from dataclasses import dataclass, field, replace
 from typing import Dict, List, MutableMapping, Optional, Set
 
 from .hashing import attribute_hashes
-from .model import TEXT_KIND, Issue, ObjectRecord, Operation, OperationKind, Severity, SideName
+from .model import TEXT_KIND, Issue, ObjectRecord, Operation, OperationKind, Severity
 from .ports import Side
 from .reconcile import QGIS, RHINO, Baseline, Plan, SideBaseline, reconcile
 

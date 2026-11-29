@@ -2,7 +2,7 @@
 
 Update with every dependency change. Licenses come from installed package metadata (2026-11-28). A license text is now present for every bundled package. **Still open before release:** check the contents of bundled binaries and code compiled into them ([11](docs/11-LICENSING.md#third-party-packages)).
 
-Bundled in the plugin ZIP under `rhino_inside_qgis/vendor/` (installed in `vendor/` for development, not committed). Versions and hashes: [requirements](spikes/requirements-m1.txt). Where the wheel ships a license text, it is in that package's `.dist-info` folder.
+Bundled in the plugin ZIP under `rhino_inside_qgis/vendor/` (installed in `vendor/` for development, not committed). Versions and hashes: [requirements](tools/requirements.txt). Where the wheel ships a license text, it is in that package's `.dist-info` folder.
 
 | Package | Version | License | License text in wheel |
 |---|---|---|---|

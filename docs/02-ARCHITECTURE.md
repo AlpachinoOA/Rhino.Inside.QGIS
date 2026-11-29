@@ -39,7 +39,7 @@ dotnet/RhinoQgis.Rhino/       # C# .rhp (M8)
 dotnet/RhinoQgis.GH/          # Grasshopper .gha (M9)
 installer/                    # setup .exe (M11)
 examples/                     # Grasshopper definitions and sample data
-spikes/                       # throwaway M1/M2 scripts
+spikes/                       # the test runner (m1_run_cycles.py) and the early host proofs
 tests/  unit/  integration_qgis/  integration_rhino/  fixtures/
 ```
 

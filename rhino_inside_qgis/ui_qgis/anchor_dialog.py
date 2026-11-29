@@ -2,9 +2,9 @@
 Not modal, so that the user can pan the map and work in Rhino while it is open."""
 from qgis.core import QgsCoordinateTransform, QgsProject
 from qgis.gui import QgsMapToolEmitPoint
-from qgis.PyQt.QtCore import QCoreApplication, Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QGridLayout, QGroupBox,
-                                 QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout)
+from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDoubleSpinBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                                 QMessageBox, QPushButton, QVBoxLayout)
 
 from ..qgis_adapter import crs as vcrs
 

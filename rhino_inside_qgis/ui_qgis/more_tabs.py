@@ -2,12 +2,14 @@
 import logging
 import os
 
-from qgis.core import QgsApplication, QgsMapLayerType, QgsProject
+from qgis.core import QgsMapLayerType, QgsProject
 from qgis.PyQt.QtCore import QCoreApplication, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
                                  QFormLayout, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox, QPushButton, QTableWidget,
                                  QTableWidgetItem, QVBoxLayout, QWidget)
+
+from ..core import compact
 
 
 def tr(text):
@@ -176,7 +178,8 @@ class LayersTab(QWidget):
                 count = link.qgis.layers[info.table].featureCount()
             except RuntimeError:
                 count = tr("layer removed")
-            rows.append((info.table, info.family, info.rhino_path, count, ""))
+            where = compact.LABEL if info.rhino_path == compact.ANY else info.rhino_path
+            rows.append((info.table, info.family, where, count, ""))
         _fill(self.table, rows)
         self.auto_save.setChecked(settings.auto_commit)
         self.every_layer.setChecked(settings.all_layers)

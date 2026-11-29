@@ -139,11 +139,11 @@ def facts(g):
 
 
 def load_fixtures():
-    """The geometry set proven in spikes/m5_serialize.py, defined once there."""
+    """The geometry set proven in tests/e2e/m5_fixtures.py, defined once there."""
     import Rhino.Geometry as rg
     from System.Collections.Generic import List
 
-    source = open(os.path.join(os.environ["RQ_REPO"], "spikes", "m5_serialize.py"), encoding="utf-8").read()
+    source = open(os.path.join(os.environ["RQ_REPO"], "tests", "e2e", "m5_fixtures.py"), encoding="utf-8").read()
     body = source[source.index("def points("):source.index("def facts(")]
     scope = {"rg": rg, "List": List}
     exec(body, scope)

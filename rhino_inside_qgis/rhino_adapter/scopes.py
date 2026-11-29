@@ -1,10 +1,9 @@
 """Key-values beyond object user text: geometry user text, object properties, and
 layer and document user text (docs/04-ATTRIBUTES.md). Import only while Rhino runs."""
-import Rhino
 import Rhino.Geometry as rg
 
 from ..core.model import DOCUMENT_TARGET, LAYER_TARGET
-from ..core.schema import GEOMETRY_PREFIX, PROPERTY_PREFIX, SCOPE_PREFIXES
+from ..core.schema import GEOMETRY_PREFIX, SCOPE_PREFIXES
 
 POWERS = {"length": 1, "area": 2, "volume": 3}
 

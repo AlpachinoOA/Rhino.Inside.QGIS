@@ -15,11 +15,31 @@ Free and open source · Windows · QGIS 3.40 LTR · Rhino 8
 </div>
 
 > [!NOTE]
-> **Early test build (0.1.0).** It is checked by automated tests in real QGIS and Rhino, but has had little hands-on use so far. Keep backups of your work.
+> **Version 0.2.0, a test release.** It is checked by automated tests in real QGIS and Rhino, but has had limited hands-on use so far. Keep backups of your work.
 
 ## Why
 
 Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving between them by exporting files loses attributes, loses precision, and is out of date a minute later. Here both run in one program and share one set of objects.
+
+## What is new in 0.2.0
+
+- **Compact mode** for big models: three QGIS layers instead of hundreds.
+- **Much faster:** flat faces are single polygons, so large models import, draw and select far quicker.
+- Deleting keys and fields syncs both ways; shapefile and raster exchange; QGIS Reference, a Live Table with a field calculator and QGIS styling in Grasshopper.
+- One docked Rhino panel and a new setup window.
+
+## Speed
+
+Measured on one development PC with a 165 MB building model (about 2,300 linked objects on 264 Rhino layers), compact mode:
+
+| | Before the speed work | 0.2.0 |
+|---|---|---|
+| New link | about 12 min | **about 50 s** |
+| Redraw of all surfaces in 2D | 16.5 s | **1.5 s** |
+| Peak memory | 5.3 GB | about 2 GB |
+| Link file | 241 MB | 71 MB |
+
+"Before" is the first version that could link the model (time and memory), and the first compact-mode build (redraw and file size). Your times depend on the model and the computer.
 
 ## What you get
 
@@ -39,7 +59,7 @@ Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving b
 
 **You need:** Windows 10 or 11 (64-bit), [QGIS 3.40 LTR](https://qgis.org/download/), Rhino 8 with your own Rhino licence, and the .NET 8 Desktop Runtime. This project contains no Rhino files.
 
-1. Get `RhinoInsideQGIS-Setup-<version>.exe` (for now, [build it from source](#build-from-source)).
+1. Download `RhinoInsideQGIS-Setup-0.2.0.exe` from the [latest release](../../releases/latest), or [build it from source](#build-from-source).
 2. Close QGIS and Rhino, then run it. No administrator rights are needed.
 
 <div align="center"><img src="docs/images/setup.png" alt="The setup window: welcome, components and finish" width="900"></div>
@@ -114,7 +134,9 @@ More in the [troubleshooting section](docs/USER-GUIDE.md#troubleshooting).
 ## Known limits
 
 - Windows only. One link and one Rhino document at a time.
-- Rhino runs on the same thread as QGIS, so long operations pause both. On a 14,400-object model a new link took about 30 s and a live edit about 0.4 s.
+- Delete and the common Ctrl shortcuts work in Rhino's viewports; other keyboard shortcuts may not, and wheel scrolling in Rhino panels can fail at times.
+- Rhino runs on the same thread as QGIS, so long operations pause both. On a 14,400-object model a live edit paused both for about 0.4 s.
+- Without compact mode, a model with hundreds of Rhino layers is slow to link: each becomes its own QGIS layer.
 - The cause of one QGIS crash seen during hands-on use is still unknown.
 - Importing shapefiles through Rhino needs Rhino to be opened from QGIS.
 
@@ -122,7 +144,7 @@ Current figures and the full list: [user guide](docs/USER-GUIDE.md#known-limits)
 
 ## Build from source
 
-Needs QGIS 3.40, Rhino 8 and the .NET 8 SDK. The bundled Python packages go in `vendor/site` ([versions](spikes/requirements-m1.txt)). Run in order:
+Needs QGIS 3.40, Rhino 8 and the .NET 8 SDK. The bundled Python packages go in `vendor/site` ([versions](tools/requirements.txt)). Run in order:
 
 ```powershell
 dotnet build dotnet/RhinoQgis.Rhino/RhinoQgis.Rhino.csproj -c Release
@@ -146,7 +168,7 @@ python -m unittest discover -s tests/unit -t .
 The suites in `tests/e2e` drive a real QGIS with Rhino inside it, one per run, with QGIS closed beforehand:
 
 ```powershell
-python spikes/m1_run_cycles.py 1 C:\temp\rq-test-profile g23
+python spikes/m1_run_cycles.py 1 C:\temp\rq-test-profile g26
 ```
 
 ## Project layout

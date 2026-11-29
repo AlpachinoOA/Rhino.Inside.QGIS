@@ -1,9 +1,8 @@
 """Link tab and the basic new-link dialog (docs/06-UI.md)."""
-from qgis.core import QgsMapLayerType, QgsProject, QgsRectangle, QgsCoordinateTransform
-from qgis.PyQt.QtCore import QCoreApplication, Qt
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-                                 QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                                 QMessageBox, QPlainTextEdit, QPushButton, QToolButton, QVBoxLayout, QWidget)
+from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+                                 QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel,
+                                 QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
 from ..app.state import LinkStatus
 from ..core.session import ConfirmationRequired

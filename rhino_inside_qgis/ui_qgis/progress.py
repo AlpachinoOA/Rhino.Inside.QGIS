@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import QProgressDialog, QPushButton
 log = logging.getLogger(__name__)
 
 SHOW_AFTER = 0.7  # seconds
-REPAINT_EVERY = 0.08
+REPAINT_EVERY = 0.25
 
 
 def tr(text):

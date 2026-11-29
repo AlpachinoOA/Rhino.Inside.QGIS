@@ -1,6 +1,7 @@
 """Layer and document user text as records, so that they sync, conflict and persist
 like object attributes (docs/04-ATTRIBUTES.md, Layer and document text)."""
 import uuid
+from functools import lru_cache
 
 from .model import DOCUMENT_TARGET, LAYER_TARGET, TEXT_KIND, ObjectRecord
 
@@ -9,6 +10,7 @@ def targets(layer_paths):
     return [DOCUMENT_TARGET] + [LAYER_TARGET + path for path in sorted(set(layer_paths))]
 
 
+@lru_cache(maxsize=65536)
 def text_uuid(link_id: str, target: str) -> str:
     return str(uuid.uuid5(uuid.UUID(link_id), f"text:{target}"))
 

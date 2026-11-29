@@ -20,6 +20,5 @@ dotnet/**/obj/
 # local tool settings, crash dumps and files QGIS creates
 .claude/
 spikes/*.txt
-!spikes/requirements-m1.txt
 symbology-style.db
 *.3dm

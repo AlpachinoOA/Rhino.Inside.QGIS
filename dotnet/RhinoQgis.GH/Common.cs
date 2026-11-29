@@ -22,7 +22,7 @@ namespace RhinoQgis.GH
         public override string Description => "Read and write the QGIS layers of the open link.";
         public override Guid Id => new Guid("0b7c5d2e-93a1-4f6a-8d4e-1c2f9a7b5e30");
         public override string AuthorName => "Rhino.Inside.QGIS developers";
-        public override string Version => "0.1.0";
+        public override string Version => "0.2.0";
     }
 
     /// <summary>Geometry in the bridge's form: zlib-compressed Rhino JSON, base64.</summary>

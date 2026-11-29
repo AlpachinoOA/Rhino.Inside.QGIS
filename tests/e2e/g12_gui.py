@@ -9,7 +9,7 @@ import subprocess
 
 exec(open(os.path.join(os.environ["RQ_REPO"], "tests", "e2e", "harness.py"), encoding="utf-8").read())
 
-SETUP = os.path.join(REPO, "dist", "RhinoInsideQGIS-Setup-0.1.0.exe")
+SETUP = os.path.join(REPO, "dist", "RhinoInsideQGIS-Setup-0.2.0.exe")
 
 
 def profile_folder():

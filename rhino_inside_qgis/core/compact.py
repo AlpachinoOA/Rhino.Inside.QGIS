@@ -7,6 +7,8 @@ Rhino layer in the FIELD column.
 
 ANY = "*"
 FIELD = "rq_layer"
+# what the interfaces show instead of ANY
+LABEL = "(compact: each feature's Rhino layer)"
 # where features made on the QGIS side, with no Rhino layer named, go
 ADDED = "QGIS::added"
 

@@ -149,6 +149,23 @@ def a_feature_made_in_qgis_reaches_rhino():
     return where
 
 
+def compact_rows_and_unlinking():
+    import json
+
+    from rhino_inside_qgis.app.bridge import Bridge
+
+    bridge = Bridge(control(), None)
+    reply = json.loads(bridge.handle("layers", "{}"))
+    shown = {row["rhinoPath"] for row in reply["layers"]}
+    expect(reply["ok"] and "*" not in shown and any("compact" in s for s in shown), str(shown))
+    for path in shown:
+        control().clear_issues()
+        expect(not control().unlink_rhino_layer(path), "a compact layer was unlinked")
+        expect("cannot be unlinked" in control().state.issues[-1].message, control().state.issues[-1].message)
+    control().clear_issues()
+    expect(len(link().layers) == 3 and control().preview().is_empty)
+
+
 def reopening_and_a_model_with_everything_chosen():
     commit_all()
     path, count = link().path, sum(layer(t).featureCount() for t in link().qgis.layers)
@@ -169,6 +186,22 @@ def reopening_and_a_model_with_everything_chosen():
     expect(len(link().qgis.layers) == 3 and ("A brand new layer", "second") in rows("polygon"), str(rows("polygon")))
     values = {str(c.value()) for c in layer(tables()["polygon"]).renderer().categories()}
     expect("A brand new layer" in values, str(values))
+    # switching "every layer" off keeps what is there and leaves later layers out
+    expect(control().set_all_layers(False))
+    draw("A", "third", lambda: box(20, 0))
+    draw("Later layer", "fourth", lambda: box(30, 0))
+    settle("after switching every layer off")
+    names = {n for _, n in rows("polygon")}
+    expect("third" in names and "fourth" not in names, str(names))
+    # a coordinate change keeps every feature's Rhino layer
+    before = rows("polygon")
+    commit_all()
+    control().set_live(False)
+    expect(control().move_anchor(model_point=(0.0, 0.0, 0.0), map_point=(500100.0, 4500050.0, 0.0), keep="model"),
+           str([i.message for i in control().state.issues[-3:]]))
+    expect(rows("polygon") == before, f"{before} became {rows('polygon')}")
+    commit_all()
+    expect(control().preview().is_empty)
 
 
 def faster_faces_are_identical():
@@ -210,9 +243,44 @@ def faster_faces_are_identical():
     return {"faces compared": total}
 
 
+def change_detection_is_unchanged():
+    """Existing links store these hashes: the faster code must produce the same ones."""
+    import Rhino.Geometry as rg
+
+    from rhino_inside_qgis.rhino_adapter import canonical
+
+    class Plain(canonical._Digest):
+        def point(self, p):
+            self.numbers(p.X, p.Y, p.Z)
+
+    def plain_brep(brep, tolerance):
+        digest = Plain(tolerance)
+        digest.text("brep", brep.Faces.Count, brep.Edges.Count, brep.Vertices.Count)
+        for face in brep.Faces:
+            digest.text("face", face.OrientationIsReversed, face.Loops.Count)
+            canonical._surface(digest, face.UnderlyingSurface())
+            for loop in face.Loops:
+                digest.text("loop", loop.LoopType, loop.Trims.Count)
+                for trim in loop.Trims:
+                    if trim.Edge is None:
+                        digest.text("singular")
+                    else:
+                        canonical._curve(digest, trim.Edge.DuplicateCurve())
+        return digest.result()
+
+    box_ = rg.Box(rg.BoundingBox(rg.Point3d(0.1234567, 0, 0), rg.Point3d(5, 6, 7))).ToBrep()
+    cylinder = rg.Cylinder(rg.Circle(rg.Point3d(1, 2, 3), 2.5), 4).ToBrep(True, True)
+    sphere = rg.Sphere(rg.Point3d(-3, 8, 1), 3.3).ToBrep()
+    torus = rg.Torus(rg.Plane.WorldXY, 6, 1.5).ToRevSurface().ToBrep()
+    for brep in (box_, cylinder, sphere, torus):
+        for tolerance in (1e-6, 1e-3):
+            expect(canonical.native_hash(brep, tolerance) == plain_brep(brep, tolerance), "the hash changed")
+    return {"shapes compared": 4}
+
+
 def install():
     install_and_start()
 
 
-run([install, start, three_layers_hold_everything, edits_travel_both_ways, a_feature_made_in_qgis_reaches_rhino,
-     reopening_and_a_model_with_everything_chosen, faster_faces_are_identical])
+run([install, start, three_layers_hold_everything, edits_travel_both_ways, a_feature_made_in_qgis_reaches_rhino, compact_rows_and_unlinking,
+     reopening_and_a_model_with_everything_chosen, faster_faces_are_identical, change_detection_is_unchanged])

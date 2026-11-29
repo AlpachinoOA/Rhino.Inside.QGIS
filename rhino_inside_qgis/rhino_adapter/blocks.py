@@ -9,7 +9,7 @@ from Rhino.FileIO import SerializationOptions
 from System.Collections.Generic import List
 
 from ..core.payload import Packer, PayloadError
-from .canonical import _Digest, native_hash
+from .canonical import Recorder, _Digest, native_hash
 
 FORMAT = "rhino-block-zlib/1"
 MAX_DEPTH = 16
@@ -98,17 +98,6 @@ def pack_text(document, geometry) -> str:
     return json.dumps({"rq_block": 1, "instance": describe(document, geometry)}, ensure_ascii=False)
 
 
-class _Recorder(_Digest):
-    """Collects the bytes a digest would be fed, so that they can be fed again."""
-
-    def __init__(self, tolerance):
-        super().__init__(tolerance)
-        self.parts = []
-
-    def text(self, *values):
-        self.parts.append(("|".join(str(v) for v in values) + ";").encode("utf-8"))
-
-
 class _Known:
     def __init__(self, stamp):
         self.stamp = stamp
@@ -163,7 +152,7 @@ class Definitions:
         known = self.of(document, geometry.ParentIdefId)
         body = known.body.get(tolerance)
         if body is None:
-            recorder = _Recorder(tolerance)
+            recorder = Recorder(tolerance)
             _hash_body(recorder, document, geometry, tolerance, 0)
             body = known.body[tolerance] = b"".join(recorder.parts)
         digest = _Digest(tolerance)

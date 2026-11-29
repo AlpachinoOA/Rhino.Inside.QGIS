@@ -17,7 +17,7 @@ from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QTimer
 
 from ..app.controller import HostError
-from . import grasshopper, preflight, runtime_files
+from . import grasshopper, preflight, rhino_keys, runtime_files
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +132,9 @@ class RhinoHost:
         runtime = {"core": core, "pump": QTimer()}
         setattr(sys, RUNTIME_ATTRIBUTE, runtime)
         _start_pump(runtime)
+        # kept with the runtime and never removed, like the pump: Rhino outlives a plugin reload
+        runtime["keys"] = rhino_keys.KeyFilter()
+        QgsApplication.instance().installNativeEventFilter(runtime["keys"])
         # connected once and never disconnected: must work even after plugin unload
         QgsApplication.instance().aboutToQuit.connect(dispose)
 

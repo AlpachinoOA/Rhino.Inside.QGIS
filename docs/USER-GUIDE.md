@@ -1,6 +1,6 @@
 # Rhino.Inside QGIS: user guide
 
-Development version 0.1.0. Not yet released, and not yet tested by hand.
+Version 0.2.0, a test release: checked by automated tests, with limited hands-on use.
 
 ## What you need
 - Windows 11, 64-bit
@@ -190,6 +190,7 @@ With the live link this happens at once; otherwise at the next push or pull. A n
 - A first pull of several hundred solids takes tens of seconds.
 - One link and one Rhino document at a time. Opening another document stops the link.
 - Grasshopper Player is not supported.
+- Keys in the Rhino viewports: **Delete** and **Ctrl+A, C, X, V, Z, Y, S** work (the plugin supplies them, because QGIS runs the keyboard loop). Other Rhino shortcuts, including ones you defined yourself, are not checked and may do nothing; type the command instead. Mouse-wheel scrolling in Rhino panels sometimes fails; the cause is not yet known.
 
 ## Compact mode
 Switch **Compact mode** on when you create a link (Rhino's **New link** window, or the QGIS wizard). Instead of one QGIS layer per Rhino layer you get three: points, lines and polygons. Use it for models with many layers (the window suggests it above 50).
@@ -204,10 +205,10 @@ Use **compact mode** for models with many Rhino layers: otherwise each one becom
 
 | New link, compact mode | |
 |---|---|
-| Time | about 75 s |
+| Time | about 50 s |
 | Peak memory | about 2 GB |
 | Link file | 70 MB |
-| Redrawing all surfaces in 2D | about 2.3 s |
+| Redrawing all surfaces in 2D | about 1.5 s |
 
 A progress window shows each stage. Leaving out layers you do not need helps too. If Rhino shows a notice while opening the file, close it; it can hide behind QGIS.
 

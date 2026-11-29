@@ -7,6 +7,7 @@ import base64
 import json
 import logging
 
+from ..core import compact
 from ..core.session import ConfirmationRequired
 from ..core.schema import PROPERTIES
 from ..core.types import TYPES
@@ -179,7 +180,8 @@ class Bridge:
             except (AttributeError, KeyError, RuntimeError):
                 return -1
 
-        return {"layers": [{"table": l.table, "family": l.family, "rhinoPath": l.rhino_path,
+        return {"layers": [{"table": l.table, "family": l.family,
+                            "rhinoPath": compact.LABEL if l.rhino_path == compact.ANY else l.rhino_path,
                             "count": count(l.table),
                             "direction": settings.layer_directions.get(l.table, "both")} for l in link.layers],
                 "crs": settings.crs, "verticalCrs": settings.vertical_crs, "origin": list(settings.origin),

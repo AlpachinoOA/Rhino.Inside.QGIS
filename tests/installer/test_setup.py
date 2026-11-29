@@ -15,7 +15,7 @@ import winreg
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-EXE = ROOT / "dist" / "RhinoInsideQGIS-Setup-0.1.0.exe"
+EXE = ROOT / "dist" / "RhinoInsideQGIS-Setup-0.2.0.exe"
 TEST_KEY = r"Software\RhinoInsideQgisSetupTest"
 APPS = TEST_KEY + r"\Software\Microsoft\Windows\CurrentVersion\Uninstall\RhinoInsideQGIS"
 OLD_PLUGIN = TEST_KEY + r"\Software\McNeel\Rhinoceros\8.0\Plug-Ins\d2c4b7a1-5e90-4c3e-8f21-9a6b1d7e40c8"
@@ -95,7 +95,7 @@ def main(work):
             winreg.SetValueEx(key, "FileName", 0, winreg.REG_SZ, r"C:\somewhere\old.rhp")
 
         check("installs", run("/profiles=default,work") == 0, log.read_text("utf-8-sig") if log.exists() else "")
-        with zipfile.ZipFile(ROOT / "dist" / "rhino_inside_qgis-0.1.0.zip") as archive:
+        with zipfile.ZipFile(ROOT / "dist" / "rhino_inside_qgis-0.2.0.zip") as archive:
             wanted = {n.split("/", 1)[1]: archive.read(n) for n in archive.namelist() if not n.endswith("/")}
         for profile in ("default", "work"):
             got = {f.relative_to(plugin(profile)).as_posix(): f.read_bytes()
@@ -109,7 +109,7 @@ def main(work):
         recorded = calls.read_text().split("\n")
         check("Rhino's package tool: old copy removed, then the package installed",
               recorded[0].startswith("uninstall rhino-inside-qgis") and recorded[1].startswith("install ")
-              and recorded[1].strip().endswith("rhino-inside-qgis-0.1.0-rh8_32-win.yak"), str(recorded))
+              and recorded[1].strip().endswith("rhino-inside-qgis-0.2.0-rh8_32-win.yak"), str(recorded))
         with zipfile.ZipFile(work / "installed.yak") as archive:
             names = set(archive.namelist())
             same = all(archive.read(n) == (ROOT / "dotnet" / "bin" / n).read_bytes()
@@ -126,7 +126,7 @@ def main(work):
               str(shortcuts))
         apps = key_values(APPS) or {}
         check("Settings, Apps entry", apps.get("DisplayName") == "Rhino.Inside.QGIS"
-              and apps.get("DisplayVersion") == "0.1.0" and "/uninstall" in apps.get("UninstallString", "")
+              and apps.get("DisplayVersion") == "0.2.0" and "/uninstall" in apps.get("UninstallString", "")
               and apps.get("EstimatedSize", 0) > 500, str(apps))
 
         (plugin("default") / "stale.txt").write_text("old")
@@ -134,7 +134,7 @@ def main(work):
               and not (plugin("default") / "stale.txt").exists())
         meta = plugin("work") / "metadata.txt"
         text = meta.read_text("utf-8")
-        meta.write_text(text.replace("version=0.1.0", "version=9.0.0"), "utf-8")
+        meta.write_text(text.replace("version=0.2.0", "version=9.0.0"), "utf-8")
         check("a downgrade is refused", run("/profiles=work") == 1 and "9.0.0" in meta.read_text("utf-8"))
         check("a downgrade works when asked for", run("/profiles=work", "/allow-downgrade") == 0)
 
@@ -226,7 +226,7 @@ def main(work):
         (plugin("default")).mkdir(parents=True)
         (plugin("default") / "metadata.txt").write_text("[general]\nname=Rhino.Inside QGIS\nversion=9.9.9\n")
         check("a clean install replaces even a newer old copy", run("/clean", "/profiles=default") == 0
-              and "version=0.1.0" in (plugin("default") / "metadata.txt").read_text("utf-8"))
+              and "version=0.2.0" in (plugin("default") / "metadata.txt").read_text("utf-8"))
         run("/uninstall")
     finally:
         delete_tree(TEST_KEY)

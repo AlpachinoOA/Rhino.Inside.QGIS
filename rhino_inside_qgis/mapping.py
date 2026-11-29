@@ -4,6 +4,7 @@ Nothing is ever deleted: unlinking keeps the data on both sides. Needs QGIS and 
 import math
 import os
 from .app.controller import HostError
+from .core import compact
 from .core import linkstore, texts, validate
 from .core.model import LAYER_TARGET
 from .qgis_adapter import crs as vcrs
@@ -132,6 +133,9 @@ def distance_from_origin(link, table) -> float:
 
 
 def _tables_on(link, rhino_path):
+    if rhino_path in (compact.ANY, compact.LABEL):
+        raise HostError("E_MAPPING", "A compact layer holds many Rhino layers, so it cannot be unlinked or moved "
+                                     "as one. Rename or reorganise the layers in Rhino instead.")
     found = [i for i in link.layers if i.rhino_path == rhino_path]
     if not found:
         raise HostError("E_MAPPING", f"'{rhino_path}' is not a linked Rhino layer.")
@@ -158,6 +162,7 @@ def unlink(link, rhino_path) -> int:
     linkstore.backup(link.path, ".before-unlink.bak")
     if link.settings.all_layers:  # otherwise its objects would be linked again at the next sync
         link.set_all_layers(False)
+    link.leave_out(rhino_path)
     for uuid in present:
         link.rhino.detach(uuid)  # without its tags an object is plain Rhino geometry again
     text = texts.text_uuid(link.settings.link_id, LAYER_TARGET + rhino_path)

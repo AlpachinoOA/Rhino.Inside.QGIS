@@ -5,6 +5,7 @@ A GeoPackage may come from someone else, so size is limited while decompressing.
 import zlib
 
 FORMAT = "rhino-json-zlib/1"
+LEVEL = 3  # level 6 took about twice the time for a slightly smaller result
 MAX_BYTES = 100 * 1024 * 1024  # of uncompressed text, per object
 
 
@@ -16,7 +17,7 @@ def pack(text: str, limit: int = MAX_BYTES) -> bytes:
     data = text.encode("utf-8")
     if len(data) > limit:
         raise PayloadError(f"the object is larger than {limit // (1024 * 1024)} MB")
-    return zlib.compress(data, 6)
+    return zlib.compress(data, LEVEL)
 
 
 class Packer:
@@ -26,7 +27,7 @@ class Packer:
     def __init__(self, start: str, limit: int = MAX_BYTES):
         data = start.encode("utf-8")
         self._limit, self._length = limit, len(data)
-        self._compressor = zlib.compressobj(6)
+        self._compressor = zlib.compressobj(LEVEL)
         self._head = self._compressor.compress(data)
 
     def pack(self, end: str) -> bytes:

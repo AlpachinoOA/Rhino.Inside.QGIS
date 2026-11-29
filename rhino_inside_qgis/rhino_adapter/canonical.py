@@ -15,11 +15,12 @@ class _Digest:
         self._tolerance = tolerance
         self._hash = hashlib.sha256()
 
-    def text(self, *values):
-        self._hash.update(("|".join(str(v) for v in values) + ";").encode("utf-8"))
-
     def raw(self, data):
+        """Every byte of the hash goes through here."""
         self._hash.update(data)
+
+    def text(self, *values):
+        self.raw(("|".join(map(str, values)) + ";").encode("utf-8"))
 
     def numbers(self, *values):
         self.text(*(round(v / self._tolerance) for v in values))
@@ -29,10 +30,27 @@ class _Digest:
         self.text(*(round(v, 6) for v in values))
 
     def point(self, p):
-        self.numbers(p.X, p.Y, p.Z)
+        # the same bytes as numbers(), written out: this runs a million times for a big model
+        t = self._tolerance
+        self.raw(f"{round(p.X / t)}|{round(p.Y / t)}|{round(p.Z / t)};".encode("ascii"))
+
+    @property
+    def tolerance(self):
+        return self._tolerance
 
     def result(self):
         return self._hash.hexdigest()
+
+
+class Recorder(_Digest):
+    """Collects the bytes a digest would be fed, so that they can be fed again."""
+
+    def __init__(self, tolerance):
+        super().__init__(tolerance)
+        self.parts = []
+
+    def raw(self, data):
+        self.parts.append(data)
 
 
 def _curve(digest, curve):
@@ -68,6 +86,7 @@ def _surface(digest, surface):
 
 def _brep(digest, brep):
     digest.text("brep", brep.Faces.Count, brep.Edges.Count, brep.Vertices.Count)
+    edges = {}  # edge index -> its bytes: each edge borders two faces and is worked out once
     for face in brep.Faces:
         digest.text("face", face.OrientationIsReversed, face.Loops.Count)
         _surface(digest, face.UnderlyingSurface())
@@ -78,7 +97,13 @@ def _brep(digest, brep):
                 if edge is None:
                     digest.text("singular")
                     continue
-                _curve(digest, edge.DuplicateCurve())
+                index = edge.EdgeIndex
+                known = edges.get(index)
+                if known is None:
+                    recorder = Recorder(digest.tolerance)
+                    _curve(recorder, edge.DuplicateCurve())
+                    known = edges[index] = b"".join(recorder.parts)
+                digest.raw(known)
 
 
 def _mesh(digest, mesh):

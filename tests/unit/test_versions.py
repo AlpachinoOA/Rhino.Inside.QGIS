@@ -31,7 +31,7 @@ class VersionTests(unittest.TestCase):
 class LicenseTests(unittest.TestCase):
     def test_every_pinned_package_is_listed_and_has_a_license_text(self):
         pinned = re.findall(r"^([\w.-]+)==([\w.]+)",
-                            (ROOT / "spikes" / "requirements-m1.txt").read_text(encoding="utf-8"), re.M)
+                            (ROOT / "tools" / "requirements.txt").read_text(encoding="utf-8"), re.M)
         notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
         self.assertEqual(len(pinned), 7)
         for name, version in pinned:

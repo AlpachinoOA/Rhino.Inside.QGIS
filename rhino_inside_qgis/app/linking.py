@@ -129,7 +129,17 @@ class ActiveLink:
             self._store_settings(replace(self.settings, rhino_file=current))
 
     def set_all_layers(self, on):
-        self._store_settings(replace(self.settings, all_layers=bool(on)))
+        changes = {"all_layers": bool(on)}
+        if not on and self.settings.all_layers and any(l.rhino_path == compact.ANY for l in self.layers):
+            # a compact link keeps covering every layer there is now; only new ones stay out
+            changes["compact_paths"] = sorted(set(self.settings.compact_paths) | set(self.rhino.layer_colours()))
+        self._store_settings(replace(self.settings, **changes))
+
+    def leave_out(self, rhino_path):
+        """A compact link stops covering this Rhino layer."""
+        if rhino_path in self.settings.compact_paths:
+            self._store_settings(replace(self.settings, compact_paths=[
+                p for p in self.settings.compact_paths if p != rhino_path]))
 
     def set_draw_by_height(self, on):
         self._store_settings(replace(self.settings, draw_by_height=bool(on)))

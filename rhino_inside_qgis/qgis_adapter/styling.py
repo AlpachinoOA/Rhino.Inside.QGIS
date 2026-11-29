@@ -3,7 +3,7 @@
 Every function changes just what it is given and keeps the rest, then redraws.
 Colours are "r,g,b,a" texts, widths and sizes millimetres on the map.
 """
-from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFillSymbol, QgsGradientColorRamp,
+from qgis.core import (QgsCategorizedSymbolRenderer, QgsFillSymbol, QgsGradientColorRamp,
                        QgsGraduatedSymbolRenderer, QgsLineSymbol, QgsMarkerSymbol, QgsPalLayerSettings,
                        QgsProject, QgsProperty, QgsRendererCategory, QgsRendererRange, QgsSingleSymbolRenderer,
                        QgsSymbol, QgsSymbolLayer, QgsTextFormat, QgsVectorLayerSimpleLabeling, QgsWkbTypes)

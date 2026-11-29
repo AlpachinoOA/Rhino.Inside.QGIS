@@ -16,7 +16,7 @@ from ..core import compact, payload, texts
 from ..core.geometry import SimpleGeometry
 from ..core.transform import LinkFrame
 from ..core.hashing import CHANGE_TOLERANCE_METRES, geometry_hash
-from ..core.model import LAYER_TARGET, TEXT_KIND, Issue, ObjectRecord, OperationKind, OpResult, Severity
+from ..core.model import LAYER_TARGET, Issue, ObjectRecord, OperationKind, OpResult, Severity
 from ..core.schema import GEOMETRY_PREFIX, PROPERTY_PREFIX
 from . import blocks, native, scopes
 from .events import DocumentEvents
@@ -618,6 +618,7 @@ class RhinoSide(DocumentEvents):
     def apply(self, operations, tick=None):
         document, _ = self._scan()
         results = []
+        self._targets_now = None  # worked out once for all operations
         undo = document.BeginUndoRecord("QGIS sync")
         try:
             for index, operation in enumerate(operations):
@@ -696,7 +697,9 @@ class RhinoSide(DocumentEvents):
 
     def _apply_one(self, document, operation):
         kind, record, uuid = operation.kind, operation.record, operation.uuid
-        target = self._text_targets().get(uuid)
+        if self._targets_now is None:
+            self._targets_now = self._text_targets()
+        target = self._targets_now.get(uuid)
         if target is not None:
             changes = (operation.attribute_changes if kind is OperationKind.UPDATE_ATTRIBUTES
                        else dict(record.attributes) if kind is OperationKind.CREATE else None)

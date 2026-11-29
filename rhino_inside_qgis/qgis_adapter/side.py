@@ -743,6 +743,7 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
 
     def _apply(self, operations, tick=None):
         self._identities()
+        self._text_targets_now = None  # worked out once for all operations
         results, used = [], {}
         for index, operation in enumerate(operations):
             if tick is not None and not tick(index):
@@ -769,7 +770,9 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
 
     def _apply_one(self, operation, used):
         kind, record = operation.kind, operation.record
-        target = self.text_table.targets(self._rhino_paths()).get(operation.uuid)
+        if self._text_targets_now is None:
+            self._text_targets_now = self.text_table.targets(self._rhino_paths())
+        target = self._text_targets_now.get(operation.uuid)
         if target is not None:
             self._editable(text_table.TABLE, used)
             if not self.text_table.apply(target, operation):

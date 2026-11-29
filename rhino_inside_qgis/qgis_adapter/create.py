@@ -3,8 +3,8 @@ import os
 import re
 import uuid
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsField,
-                       QgsProject, QgsUnitTypes, QgsVectorFileWriter, QgsVectorLayer)
+from qgis.core import (QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsProject, QgsVectorFileWriter,
+                       QgsVectorLayer)
 from qgis.PyQt.QtCore import QVariant
 
 from ..core import compact as compacting

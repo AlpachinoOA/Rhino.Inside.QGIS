@@ -127,10 +127,17 @@ def to_qgis(geometry: SimpleGeometry, curves: bool = False) -> QgsGeometry:
             if geometry.family == "line":
                 collection.addGeometry(_curve(part[0], geometry.middles(number, 0)))
                 continue
-            polygon = QgsCurvePolygon()
-            polygon.setExteriorRing(_curve(part[0], geometry.middles(number, 0)))
-            for position, hole in enumerate(part[1:], 1):
-                polygon.addInteriorRing(_curve(hole, geometry.middles(number, position)))
+            middles = [geometry.middles(number, position) for position in range(len(part))]
+            if any(middles):
+                polygon = QgsCurvePolygon()
+                polygon.setExteriorRing(_curve(part[0], middles[0]))
+                for position, hole in enumerate(part[1:], 1):
+                    polygon.addInteriorRing(_curve(hole, middles[position]))
+            else:  # the layer type allows both, and QGIS draws plain polygons far faster
+                polygon = QgsPolygon()
+                polygon.setExteriorRing(_line(part[0]))
+                for hole in part[1:]:
+                    polygon.addInteriorRing(_line(hole))
             collection.addGeometry(polygon)
         return QgsGeometry(collection)
     if geometry.family == "point":

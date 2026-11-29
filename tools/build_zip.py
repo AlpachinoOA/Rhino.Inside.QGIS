@@ -1,6 +1,6 @@
 """Build the installable plugin ZIP: python tools/build_zip.py
 
-Bundles the pinned packages from vendor/site (see spikes/requirements-m1.txt).
+Bundles the pinned packages from vendor/site (see tools/requirements.txt).
 """
 import configparser
 import pathlib
@@ -11,12 +11,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "rhino_inside_qgis"
 VENDOR = ROOT / "vendor" / "site"
 SKIP_FOLDERS = {"__pycache__", "bin"}
+# pip notes where each package was installed from, which is a folder on the build machine
+SKIP_FILES = {"direct_url.json"}
 
 
 def files(folder):
     for path in sorted(folder.rglob("*")):
         relative = path.relative_to(folder)
-        if path.is_file() and not SKIP_FOLDERS & set(relative.parts):
+        if path.is_file() and path.name not in SKIP_FILES and not SKIP_FOLDERS & set(relative.parts):
             yield path, relative
 
 

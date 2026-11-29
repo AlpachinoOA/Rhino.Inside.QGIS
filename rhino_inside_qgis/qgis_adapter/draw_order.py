@@ -12,6 +12,8 @@ log = logging.getLogger(__name__)
 
 EXPRESSION = "z_max($geometry)"
 FEATURE_LIMIT = 50_000  # sorting makes every redraw slower: very large layers are left alone
+# moving layers one by one in QGIS's layer list gets very slow when there are many
+LAYER_LIMIT = 60
 SAMPLE = 1_000  # features looked at to find a layer's typical height
 REMEMBERED = "rq/drawOrder"
 # at the same height, points lie over lines and lines over surfaces
@@ -61,6 +63,8 @@ def order_layers(layers, group_name) -> bool:
     """Puts the linked layers of the plugin's group in order of height, highest on top.
     Other layers keep their places. When the user has rearranged them since the last
     time, their arrangement stays. Returns whether the tree changed."""
+    if len(layers) > LAYER_LIMIT:
+        return False
     group = QgsProject.instance().layerTreeRoot().findGroup(group_name)
     if group is None:
         return False

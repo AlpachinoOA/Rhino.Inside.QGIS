@@ -191,8 +191,12 @@ With the live link this happens at once; otherwise at the next push or pull. A n
 - One link and one Rhino document at a time. Opening another document stops the link.
 - Grasshopper Player is not supported.
 
+## Models with very many layers
+Each Rhino layer with objects becomes its own QGIS layer (one per kind of shape it holds), and QGIS gets slower with every layer. A model with 2,300 linked objects on 264 Rhino layers (165 MB) took about 10 minutes to link and about 4.5 GB of memory: roughly 1 minute setting up layers, 2 reading Rhino, 3 writing and checking, and 4 saving. A progress window shows each stage; both applications are busy meanwhile, so let it finish. To link such a model sooner, leave out layers you do not need in the New link window, or merge Rhino layers first. If Rhino shows a notice while opening the file, close it; it can hide behind QGIS.
+
 ## Draw by height
 New links draw the 2D map like a top view: higher things on top. Switch it on or off with **Draw by height** on the **Layers** tab.
+- With more than 60 linked layers the layers themselves are not reordered (it took too long); features are still sorted within each layer.
 - Within a layer, features are drawn from low to high, by each feature's highest point. This follows edits by itself and is saved with the layer's style in the GeoPackage.
 - Between layers QGIS can only draw one whole layer over another. At each push or pull (not during live edits) the linked layers are ordered by their typical height. If you rearrange them yourself, your order stays. When two layers' objects interleave in height, no layer order shows both correctly; use the 3D view.
 - A drawing order you set on a layer is left alone, and layers over 50,000 features are not sorted.

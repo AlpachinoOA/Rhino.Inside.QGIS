@@ -61,6 +61,8 @@ class Progress:
             dialog.setCancelButton(self._cancel)
             self._cancel.clicked.connect(self._stop)
             dialog.setWindowModality(Qt.ApplicationModal)
+            # work started from Rhino must not leave the bar hidden behind Rhino's window
+            dialog.setWindowFlag(Qt.WindowStaysOnTopHint, True)
             dialog.setMinimumDuration(0)
             dialog.setMinimumWidth(360)
             dialog.setAutoClose(False)

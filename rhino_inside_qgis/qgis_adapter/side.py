@@ -10,6 +10,7 @@ from qgis.core import (QgsWkbTypes, QgsUnitTypes, NULL, QgsCoordinateReferenceSy
 from qgis.PyQt.QtCore import QByteArray
 
 from . import draw_order, file_styles, view3d
+from .quiet import quiet_map
 from ..core import linkstore, payload
 from ..core.hashing import geometry_hash
 from ..core.model import Issue, ObjectRecord, OperationKind, OpResult, Severity
@@ -76,7 +77,7 @@ class ApplyError(Exception):
 
 
 class QgisSide(AttributeFields, LayerEvents, GhExtras):
-    def __init__(self, path, settings, linked_layers, state_provider):
+    def __init__(self, path, settings, linked_layers, state_provider, report=None):
         """``state_provider()`` returns the LinkState holding last-sync identities."""
         self.path = path
         self.settings = settings
@@ -98,7 +99,11 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         self._by_ref = {}  # "table:fid" -> identity, as of the last scan
         self._shapes = {}  # digest of a display shape's WKB -> (shape, hash): hashing many faces is slow
         self.edited_proxies = {}  # uuid -> (table, fid): class B display shapes changed in QGIS
-        self.layers = {table: self._open(table) for table in self.info}
+        self.layers = {}
+        for number, table in enumerate(self.info):
+            if report is not None and number % 5 == 0:
+                report("Opening the QGIS layers", number, len(self.info))
+            self.layers[table] = self._open(table)
         for layer in self.layers.values():
             view3d.enable(layer)
         self.on_layer_added = None  # callback(LinkedLayer)
@@ -108,7 +113,7 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         self.text_table = self._open_texts()
         for table in self.layers:
             self._order_features(table)
-        self.store_styles()
+        self.store_styles(report)
         self.listen()
 
     # -- layers --------------------------------------------------------------
@@ -120,7 +125,10 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
             file, name = adoption.source_of(layer)
             if layer.source() == uri or (name == table and file and adoption.same_file(file, self.path)):
                 return layer
-        layer = QgsVectorLayer(uri, table, "ogr")
+        options = QgsVectorLayer.LayerOptions()
+        # looking for a stored style that is not there is slow in a file with many layers
+        options.loadDefaultStyle = file_styles.has(self.path, table)
+        layer = QgsVectorLayer(uri, table, "ogr", options)
         if not layer.isValid():
             raise ValueError(f"The linked layer '{table}' is missing from the GeoPackage.")
         QgsProject.instance().addMapLayer(layer, False)
@@ -151,16 +159,17 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
         except Exception:
             log.warning("The drawing order was not updated", exc_info=True)
 
-    def store_styles(self):
+    def store_styles(self, report=None):
         """Keeps the file's copy of every linked layer's look up to date."""
+        inside = {}
         for table in list(self.layers):
             try:
                 layer = self._layer(table)
-                inside = layer.source().startswith(self.path)  # not an adopted layer living elsewhere
+                if layer.source().startswith(self.path):  # not an adopted layer living elsewhere
+                    inside[table] = layer
             except (ApplyError, RuntimeError):
                 continue  # removed from the project, as happens while QGIS closes
-            if inside:
-                file_styles.store(self.path, table, layer)
+        file_styles.store_all(self.path, inside, report)
 
     def watch(self, committed, rolled_back):
         self._watchers = (committed, rolled_back)
@@ -628,9 +637,15 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
     def commit(self, except_layers=()):
         """Saves the linked layers' edits. Returns readable problems."""
         problems = []
-        for layer in self.all_layers():
-            if layer.id() in except_layers:
-                continue
+        with quiet_map():
+            return self._commit(except_layers, problems)
+
+    def _commit(self, except_layers, problems):
+        changed = [layer for layer in self.all_layers() if layer.id() not in except_layers
+                   and layer.isEditable() and layer.isModified()]
+        for number, layer in enumerate(changed):
+            if self.reporter is not None and len(changed) > 5:
+                self.reporter("Saving the QGIS layers", number, len(changed))
             if layer.isEditable() and layer.isModified() and not layer.commitChanges(False):
                 problems.append(f"{layer.name()}: {'; '.join(layer.commitErrors())}")
         return problems
@@ -661,6 +676,12 @@ class QgisSide(AttributeFields, LayerEvents, GhExtras):
 
     # -- writing -------------------------------------------------------------
     def apply(self, operations, tick=None):
+        if len(operations) > 200:  # a bulk write: the map is drawn once, at the end
+            with quiet_map():
+                return self._apply(operations, tick)
+        return self._apply(operations, tick)
+
+    def _apply(self, operations, tick=None):
         self._identities()
         results, used = [], {}
         for index, operation in enumerate(operations):

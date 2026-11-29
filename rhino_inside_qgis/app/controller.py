@@ -188,6 +188,7 @@ class Controller:
         """``display`` optionally sets proxy_mode and quality."""
         def create():
             with self._busy("Creating the link"):
+                self._links.reporter = getattr(self.progress, "step", None)
                 link, issues = self._links.create(path, crs, origin, sources, rhino_layers, **display)
                 self._adopt_link(link)
             for issue in issues:

@@ -130,6 +130,60 @@ def _write(layer, path, table, first):
         raise LinkCreationError(f"Could not write '{table}': {outcome[1]}")
 
 
+def _write_all(layers, path, new_file, report=None):
+    """``layers``: [(table, memory layer)]. A model can have hundreds of Rhino layers, and
+    QGIS's writer takes longer with every table already in the file. So it writes one
+    empty table of each shape, and the others are copies of those, made through GDAL in
+    one transaction."""
+    templates, copies, done = {}, [], 0
+
+    def tick():
+        if report is not None:
+            report("Creating the QGIS layers", done, len(layers))
+
+    for table, layer in layers:
+        shape = (int(layer.wkbType()), tuple((f.name(), int(f.type())) for f in layer.fields()))
+        if layer.featureCount() == 0 and shape in templates:
+            copies.append((table, templates[shape]))
+            continue
+        tick()
+        _write(layer, path, table, new_file and done == 0)
+        done += 1
+        if layer.featureCount() == 0:
+            templates[shape] = table
+    if copies:
+        _copy_tables(path, copies, lambda number: report and report("Creating the QGIS layers", done + number,
+                                                                    len(layers)))
+
+
+def _copy_tables(path, copies, tick):
+    """``copies``: [(new table, existing empty table to copy)]."""
+    from osgeo import ogr
+
+    source = ogr.Open(path, 1)
+    if source is None:
+        raise LinkCreationError("The new link file cannot be opened.")
+    try:
+        source.StartTransaction()
+        for number, (table, like) in enumerate(copies):
+            if number % 10 == 0:
+                tick(number)
+            original = source.GetLayerByName(like)
+            definition = original.GetLayerDefn()
+            made = source.CreateLayer(table, original.GetSpatialRef(), original.GetGeomType(),
+                                      [f"GEOMETRY_NAME={original.GetGeometryColumn()}",
+                                       f"FID={original.GetFIDColumn()}"])
+            if made is None:
+                raise LinkCreationError(f"Could not create the layer '{table}'.")
+            for index in range(definition.GetFieldCount()):
+                if made.CreateField(definition.GetFieldDefn(index)) != 0:
+                    raise LinkCreationError(f"Could not create the fields of '{table}'.")
+        source.CommitTransaction()
+    finally:
+        original = definition = made = None
+        source = None  # closes the file
+
+
 def create_empty_layer(path, table, family, crs, curves=False):
     """Adds an empty linked-layer table to an existing link GeoPackage."""
     _write(_memory_layer(family, crs, [], curves), path, table, False)
@@ -137,7 +191,7 @@ def create_empty_layer(path, table, family, crs, curves=False):
 
 def create_link(path, crs, origin, rhino_metres_per_unit, rhino_units, sources=(), rhino_layers=(),
                 proxy_mode="surface", quality="standard", new_keys="ask", vertical=None, height_unit="",
-                curves=True, adopt=(), all_layers=False):
+                curves=True, adopt=(), all_layers=False, report=None):
     """``sources`` are QGIS vector layers to copy. ``rhino_layers`` are families
     ("point", "line", "polygon") to create empty for objects drawn in Rhino.
 
@@ -198,8 +252,7 @@ def create_link(path, crs, origin, rhino_metres_per_unit, rhino_units, sources=(
     try:
         for _, layer in adopted:
             adoption.prepare(layer, SYSTEM_FIELDS)
-        for index, (info, layer) in enumerate(planned):
-            _write(layer, path, info.table, index == 0 and not adopt)
+        _write_all([(info.table, layer) for info, layer in planned], path, not adopt, report)
         settings = linkstore.LinkSettings(
             link_id=str(uuid.uuid4()), crs=vcrs.as_text(crs), origin=tuple(origin),
             vertical_crs=vcrs.as_text(up), z_unit_scale=z_scale,

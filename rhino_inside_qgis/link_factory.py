@@ -8,6 +8,8 @@ class LinkFactory:
     def __init__(self):
         self._rolled_back = None
 
+    reporter = None  # callable(label, done, total) while someone is waiting
+
     def create(self, path, crs, origin, sources, rhino_layers, **display):
         """Creates the GeoPackage, then opens it. Returns (link, issues)."""
         from .qgis_adapter.create import LinkCreationError, create_link
@@ -16,7 +18,7 @@ class LinkFactory:
         document = active_document()
         try:
             path, issues = create_link(path, crs, origin, metres_per_unit(document), unit_name(document),
-                                       sources, rhino_layers, **display)
+                                       sources, rhino_layers, report=self.reporter, **display)
         except LinkCreationError as error:
             raise HostError("E_LINK_CREATE", str(error))
         return self.open(path), issues
@@ -130,6 +132,7 @@ class LinkFactory:
         return anchor_values(link.settings, found) if found else None
 
     def open(self, path):
+        from .qgis_adapter.quiet import quiet_map
         from .qgis_adapter.side import QgisSide
         from .rhino_adapter.side import RhinoSide
 
@@ -142,7 +145,8 @@ class LinkFactory:
 
             rhino = RhinoSide(settings, layers, current_state)
             rhino.document()  # refuses a document whose units do not match
-            qgis = QgisSide(path, settings, layers, current_state)
+            with quiet_map():
+                qgis = QgisSide(path, settings, layers, current_state, report=self.reporter)
         except (linkstore.LinkStoreError, ValueError, RuntimeError) as error:
             raise HostError("E_LINK_OPEN", str(error))
         state.written = {u: (b, tuple(state.object_ids.get(u, ())), state.feature_ids.get(u))
@@ -158,6 +162,9 @@ class LinkFactory:
         link.add_named_layer = add_named_layer  # Grasshopper's Add Layer
         holder["link"] = link
         qgis.watch(link.committed, link.rolled_back)
-        for table in qgis.layers:
-            qgis.apply_list_settings(table)
+        with quiet_map():
+            for number, table in enumerate(qgis.layers):
+                if self.reporter is not None and number % 10 == 0:
+                    self.reporter("Preparing the QGIS layers", number, len(qgis.layers))
+                qgis.apply_list_settings(table)
         return link

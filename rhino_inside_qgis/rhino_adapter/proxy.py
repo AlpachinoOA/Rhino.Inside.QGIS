@@ -188,6 +188,50 @@ def _faces(mesh, frame, offset):
     return parts
 
 
+def _ring(loop, frame, quality, tolerance):
+    """One boundary of a flat face as a closed ring, or None when it is too small."""
+    curve = loop.To3dCurve()
+    if curve is None:
+        return None
+    straight = curve.TryGetPolyline()
+    if straight[0]:  # straight edges: exactly their corners
+        points = [_xyz(frame, p) for p in straight[1]]
+    else:
+        points = list(_curve_points(curve, frame, quality, tolerance))
+    ring = [p for n, p in enumerate(points) if n == 0 or p != points[n - 1]]
+    if len(ring) > 1 and math.dist(ring[0], ring[-1]) < 1e-9:
+        ring.pop()
+    return tuple(ring) + (ring[0],) if len(ring) >= 3 else None
+
+
+def _brep_parts(brep, frame, quality, tolerance):
+    """A solid or surface face by face: a flat face is one polygon with its real edges
+    and holes, and only curved faces are meshed. A building is then a handful of
+    polygons; meshed as a whole it was hundreds, and QGIS redraws every one."""
+    parts = []
+    for face in brep.Faces:
+        if face.IsPlanar(tolerance):
+            outer, holes = None, []
+            for loop in face.Loops:
+                kind = str(loop.LoopType)
+                if kind not in ("Outer", "Inner"):
+                    continue
+                ring = _ring(loop, frame, quality, tolerance)
+                if kind == "Outer":
+                    outer = ring
+                elif ring is not None:
+                    holes.append(ring)
+            if outer is not None:
+                parts.append((outer, *holes))
+                continue
+        piece = face.DuplicateFace(False)
+        mesh, offset = _mesh_of(piece, quality)
+        parts.extend(_faces(mesh, frame, offset))
+        if len(parts) > MAX_FACES:
+            break
+    return parts
+
+
 def _box_parts(geometry, frame):
     """The plan rectangle at the object's lowest height."""
     box = geometry.GetBoundingBox(True)
@@ -401,6 +445,14 @@ def make_proxy(geometry, frame, tolerance, mode="surface", quality="standard", a
             points = _curve_points(curve, frame, quality, tolerance, accuracy)
             rings.append((points[:-1] + (points[0],),))
         return Proxy(_shape("polygon", [r for r in rings if len(r[0]) >= 4]))
+    if mode == "surface" and isinstance(geometry, (rg.Brep, rg.Extrusion)):
+        brep = geometry.ToBrep() if isinstance(geometry, rg.Extrusion) else geometry
+        try:
+            parts = _brep_parts(brep, frame, quality, tolerance) if brep is not None else []
+        except ProxyError:
+            parts = []  # the whole object is tried as one mesh below
+        if parts and len(parts) <= MAX_FACES:
+            return Proxy(_shape("polygon", parts))
     try:
         mesh, offset = _mesh_of(geometry, quality)
     except ProxyError:

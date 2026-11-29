@@ -199,15 +199,19 @@ Switch **Compact mode** on when you create a link (Rhino's **New link** window, 
 - Keys of all those Rhino layers share the columns of the three tables. Renaming a Rhino layer is not followed for layers that were left out or ticked by name: with some layers left out, a renamed layer counts as a new, unlinked one.
 - It is chosen when the link is made and cannot be changed for an existing link.
 
-## Models with very many layers
-Each Rhino layer with objects becomes its own QGIS layer (one per kind of shape), and QGIS gets slower with every layer: use **compact mode** for such models. Measured on a 165 MB model (2,300 linked objects on 264 Rhino layers), new link to finished:
+## Large models
+Use **compact mode** for models with many Rhino layers: otherwise each one becomes its own QGIS layer and QGIS slows down. Measured on a 165 MB model (2,300 linked objects on 264 Rhino layers):
 
-| | Time | Memory (peak) |
-|---|---|---|
-| Compact mode | about 3 minutes | 3.3 GB |
-| One QGIS layer per Rhino layer (measured before the faster surface reading) | about 10 minutes | 5.3 GB |
+| New link, compact mode | |
+|---|---|
+| Time | about 75 s |
+| Peak memory | about 2 GB |
+| Link file | 70 MB |
+| Redrawing all surfaces in 2D | about 2.3 s |
 
-A progress window shows each stage; both applications are busy meanwhile. Leaving out layers you do not need helps too. If Rhino shows a notice while opening the file, close it; it can hide behind QGIS.
+A progress window shows each stage. Leaving out layers you do not need helps too. If Rhino shows a notice while opening the file, close it; it can hide behind QGIS.
+
+**QGIS redraws when you select.** Selecting a feature makes QGIS redraw that layer, and in compact mode all surfaces are one layer. To only look at an object's values, use QGIS's **Identify Features** tool (Ctrl+Shift+I), which highlights without redrawing the map. Links made before 2026-11-29 hold much heavier shapes: **create the link again** to get the lighter ones.
 
 ## Draw by height
 New links draw the 2D map like a top view: higher things on top. Switch it on or off with **Draw by height** on the **Layers** tab.

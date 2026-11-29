@@ -115,6 +115,7 @@ Each instance stores its definition tree (nested blocks included) and its transf
 **QGIS shape:** one feature per copy showing the contents. Surfaces and meshes give a polygon, else curves give a line, else points give a multipoint; other members of a mixed block are not drawn. Per copy at most about 48 faces (the mesh is reduced, or shown as its box), 100 paths or 100 points. Centroid mode and links that take only points from that Rhino layer show the insertion point. Links made before 2026-11-29 keep the insertion point for a copy until that copy's geometry changes.
 
 ## Proxy generation
+- **Solids and surfaces (Surface mode):** each flat face is one polygon with its real edges and holes (straight edges exact, curved edges to the display tolerance); only curved faces are meshed (since 2026-11-29; before, the whole object was meshed). On a 2,300-object building model this cut the display faces from 1.72 million to 209,000, the shapes in the file from 205 MB to 26 MB and a full 2D redraw from 16.5 s to 2.3 s. Links made earlier keep their old shapes until an object's geometry changes.
 - **3D view:** a linked layer without 3D symbology gets one with **absolute** altitude clamping (the stored Z values are real heights). A user's own 3D symbology is left alone.
 - Tessellate with Rhino meshing (`Mesh.CreateFromBrep`, `Mesh.CreateFromSubD` or equivalents) using per-link quality: Draft, Standard, Fine, or tolerances.
 - Curve tessellation uses chord height and angle tolerance in model units.

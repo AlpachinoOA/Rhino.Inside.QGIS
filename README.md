@@ -111,6 +111,7 @@ Simple types (points, polylines, planar polygons) can be edited from either side
 
 - [Rhino.Inside.Revit v1.0](https://www.rhino3d.com/inside/revit/1.0/): main inspiration for user experience and Grasshopper behavior ([09](docs/09-GRASSHOPPER.md)).
 - [Rhino.Inside-ArcGIS-Pro](https://github.com/nicoazel/Rhino.Inside-ArcGIS-Pro): experimental alpha, MIT. Only its README and add-in entry files were reviewed. We borrow: start Rhino on demand, separate core/GIS/Rhino/Grasshopper modules, layer pairing, stable IDs, preview before write, unload guards. Unlike QGIS, ArcGIS Pro is a .NET host.
+- [ArcRhino](https://github.com/nicoazel/ArcRhino): AECTech 2019 hackathon bridge between Rhino and ArcGIS Pro; moves GIS points, lines and polygons into Rhino with their data attached. Reference only: GitHub shows no licence (checked 2026-11-29), so none of its code is used. Only its description and README were read.
 - [rhino.inside-cpython](https://github.com/mcneel/rhino.inside-cpython) and [PyPI](https://pypi.org/project/rhinoinside/): 0.8.2 (June 2025) in the copy read; Windows, 64-bit.
 - [RhinoCore API](https://developer.rhino3d.com/api/rhinocommon/type/rhino.runtime.inprocess.rhinocore/)
 - [McNeel: Rhino.Inside QGIS thread](https://discourse.mcneel.com/t/rhino-inside-qgis/108198): no working result.

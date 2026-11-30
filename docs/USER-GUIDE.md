@@ -1,6 +1,6 @@
 # Rhino.Inside QGIS: user guide
 
-Version 0.2.1, a test release: checked by automated tests, with limited hands-on use.
+Version 0.2.1, a test release: its full automated test run is not finished, and it has had limited hands-on use.
 
 ## What you need
 - Windows 11, 64-bit

@@ -15,7 +15,7 @@ Free and open source · Windows · QGIS 3.40 LTR · Rhino 8
 </div>
 
 > [!NOTE]
-> **Version 0.2.1, a test release.** It is checked by automated tests in real QGIS and Rhino, but has had limited hands-on use so far. Keep backups of your work.
+> **Version 0.2.1, a test release.** The full test run in real QGIS and Rhino is not finished for this build (see the release notes), and it has had limited hands-on use. Keep backups of your work.
 
 ## Why
 

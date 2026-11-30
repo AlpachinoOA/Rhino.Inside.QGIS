@@ -19,6 +19,8 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FRAMEWORK = pathlib.Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Microsoft.NET" / "Framework64" / "v4.0.30319"
 TESTED_QGIS, TESTED_RHINO = "3.40.15", "8.32"
+# the RhinoCommon release the plugins are compiled against (dotnet/*/*.csproj)
+MINIMUM_RHINO = "8.12"
 YAK = pathlib.Path(os.environ.get("ProgramW6432", r"C:\Program Files")) / "Rhino 8" / "System" / "Yak.exe"
 # our own binaries only: Rhino's assemblies are never shipped
 PACKAGE_FILES = ("RhinoQgis.Rhino.rhp", "RhinoQgis.Rhino.deps.json", "RhinoQgis.Rhino.runtimeconfig.json",
@@ -68,6 +70,7 @@ def product_source(version, package_file):
         f'        public const string Version = "{version}";',
         f'        public const string TestedQgis = "{TESTED_QGIS}";',
         f'        public const string TestedRhino = "{TESTED_RHINO}";',
+        f'        public const string MinimumRhino = "{MINIMUM_RHINO}";',
         f'        public const string PackageFile = "{package_file}";',
         "    }",
         "}")

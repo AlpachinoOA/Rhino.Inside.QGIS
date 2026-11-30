@@ -183,7 +183,7 @@ Tasks: all QGIS tabs and the wizard; C# `RhinoQgis.rhp`, dock panel, commands, c
 - **Untested:** RQLink and RQDiagnostics (file dialogs), panel buttons that open dialogs, the QGIS new-link and attribute dialogs by mouse, standalone Rhino beyond the on-demand load. No usability pass has been done.
 - 500 solids with progress: first pull about 36 s.
 - Not built: see [06, As built](06-UI.md#as-built-m8).
-- Build: `cd dotnet` then `dotnet build RhinoQgis.Rhino/RhinoQgis.Rhino.csproj -c Release` (needs .NET SDK 9, the installed .NET 8 targeting packs and Rhino 8; `nuget.config` blocks downloads). Then `python tools/build_zip.py`.
+- Build: `cd dotnet` then `dotnet build RhinoQgis.Rhino/RhinoQgis.Rhino.csproj -c Release` (needs what the README's build section lists). Then `python tools/build_zip.py`.
 
 **Pass:** every action in [06](06-UI.md) works from the stated UI; a full workflow (link, edit both sides, resolve a conflict, save, reopen) needs no Python console.
 

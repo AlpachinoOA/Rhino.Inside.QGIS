@@ -15,13 +15,17 @@ Free and open source · Windows · QGIS 3.40 LTR · Rhino 8
 </div>
 
 > [!NOTE]
-> **Version 0.2.0, a test release.** It is checked by automated tests in real QGIS and Rhino, but has had limited hands-on use so far. Keep backups of your work.
+> **Version 0.2.1, a test release.** It is checked by automated tests in real QGIS and Rhino, but has had limited hands-on use so far. Keep backups of your work.
 
 ## Why
 
 Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving between them by exporting files loses attributes, loses precision, and is out of date a minute later. Here both run in one program and share one set of objects.
 
-## What is new in 0.2.0
+## What is new in 0.2.1
+
+- **Rhino 8.12 and newer** can install it. Only Rhino 8.32 has been tested; older releases should work but have not been run.
+
+## What was new in 0.2.0
 
 - **Compact mode** for big models: three QGIS layers instead of hundreds.
 - **Much faster:** flat faces are single polygons, so large models import, draw and select far quicker.
@@ -57,9 +61,9 @@ Measured on one development PC with a 165 MB building model (about 2,300 linked 
 
 ## Install
 
-**You need:** Windows 10 or 11 (64-bit), [QGIS 3.40 LTR](https://qgis.org/download/), Rhino 8 with your own Rhino licence, and the .NET 8 Desktop Runtime. This project contains no Rhino files.
+**You need:** Windows 10 or 11 (64-bit), [QGIS 3.40 LTR](https://qgis.org/download/), Rhino 8.12 or newer with your own Rhino licence (tested with 8.32 only), and the .NET 8 Desktop Runtime. This project contains no Rhino files.
 
-1. Download `RhinoInsideQGIS-Setup-0.2.0.exe` from the [latest release](../../releases/latest), or [build it from source](#build-from-source).
+1. Download `RhinoInsideQGIS-Setup-0.2.1.exe` from the [latest release](../../releases/latest), or [build it from source](#build-from-source).
 2. Close QGIS and Rhino, then run it. No administrator rights are needed.
 
 <div align="center"><img src="docs/images/setup.png" alt="The setup window: welcome, components and finish" width="900"></div>
@@ -144,7 +148,7 @@ Current figures and the full list: [user guide](docs/USER-GUIDE.md#known-limits)
 
 ## Build from source
 
-Needs QGIS 3.40, Rhino 8 and the .NET 8 SDK. The bundled Python packages go in `vendor/site` ([versions](tools/requirements.txt)). Run in order:
+Needs QGIS 3.40, Rhino 8 and the .NET SDK 9. The .NET projects compile against McNeel's `RhinoCommon` and `Grasshopper` 8.12 packages and the .NET 7 targeting packs; `dotnet/nuget.config` blocks downloads, so fetch them once by adding `--source https://api.nuget.org/v3/index.json` to the first build. The bundled Python packages go in `vendor/site` ([versions](tools/requirements.txt)). Run in order:
 
 ```powershell
 dotnet build dotnet/RhinoQgis.Rhino/RhinoQgis.Rhino.csproj -c Release

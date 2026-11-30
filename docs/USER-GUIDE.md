@@ -1,13 +1,13 @@
 # Rhino.Inside QGIS: user guide
 
-Version 0.2.0, a test release: checked by automated tests, with limited hands-on use.
+Version 0.2.1, a test release: checked by automated tests, with limited hands-on use.
 
 ## What you need
 - Windows 11, 64-bit
 - QGIS 3.40 LTR
-- Rhino 8 with your own license, and the .NET 8 Desktop Runtime
+- Rhino 8.12 or newer with your own license, and the .NET 8 Desktop Runtime (also with Rhino releases that use .NET 7 by themselves)
 
-Tested with QGIS 3.40.15 and Rhino 8.32. Other versions start with a warning.
+Tested with QGIS 3.40.15 and Rhino 8.32. Other versions start with a warning; Rhino 8.12 to 8.31 have not been run at all.
 
 ## Install, upgrade, remove
 Close QGIS and Rhino, then run `RhinoInsideQGIS-Setup-<version>.exe`. No administrator rights are needed. This test build is not code-signed, so Windows may warn you.

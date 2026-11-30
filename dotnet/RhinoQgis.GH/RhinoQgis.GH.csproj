@@ -1,10 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- .NET 7 and Rhino 8.12 are the oldest supported: Rhino 8.12 to 8.19 start on .NET 7 by default,
+         and a .NET 7 plugin built against 8.12 also loads in later releases on .NET 8 -->
+    <TargetFramework>net7.0-windows</TargetFramework>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <TargetExt>.gha</TargetExt>
     <AssemblyName>RhinoQgis.GH</AssemblyName>
     <RootNamespace>RhinoQgis.GH</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Title>Rhino.Inside QGIS Grasshopper</Title>
     <Description>Grasshopper components for the Rhino.Inside.QGIS live link.</Description>
     <Company>Rhino.Inside.QGIS developers</Company>
@@ -16,35 +19,15 @@
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <PathMap>$(MSBuildThisFileDirectory)=./</PathMap>
-    <RhinoSystem Condition="'$(RhinoSystem)' == ''">C:\Program Files\Rhino 8\System</RhinoSystem>
-    <GrasshopperDir Condition="'$(GrasshopperDir)' == ''">$(RhinoSystem)\..\Plug-ins\Grasshopper</GrasshopperDir>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
     <!-- the same bridge client as the Rhino panel -->
     <Compile Include="..\RhinoQgis.Rhino\Bridge.cs" Link="Bridge.cs" />
   </ItemGroup>
-  <!-- Referenced from the installed Rhino and never copied or shipped. -->
+  <!-- McNeel's reference packages: used to compile only, never copied or shipped. -->
   <ItemGroup>
-    <Reference Include="RhinoCommon">
-      <HintPath>$(RhinoSystem)\RhinoCommon.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Rhino.UI">
-      <HintPath>$(RhinoSystem)\Rhino.UI.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Eto">
-      <HintPath>$(RhinoSystem)\Eto.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Grasshopper">
-      <HintPath>$(GrasshopperDir)\Grasshopper.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="GH_IO">
-      <HintPath>$(GrasshopperDir)\GH_IO.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
+    <PackageReference Include="RhinoCommon" Version="[8.12.24282.7001]" ExcludeAssets="runtime" PrivateAssets="all" NoWarn="NU1701" />
+    <PackageReference Include="Grasshopper" Version="[8.12.24282.7001]" ExcludeAssets="runtime" PrivateAssets="all" NoWarn="NU1701" />
   </ItemGroup>
 </Project>

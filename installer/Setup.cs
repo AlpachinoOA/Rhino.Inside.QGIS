@@ -126,8 +126,8 @@ namespace RhinoQgisSetup
             {
                 var info = FileVersionInfo.GetVersionInfo(exe);
                 d.Rhino = info.FileMajorPart + "." + info.FileMinorPart;
-                if (new Version(d.Rhino) < new Version(Product.TestedRhino))
-                    d.RhinoProblem = "Rhino " + Product.TestedRhino + " or newer is needed; found " + d.Rhino + ". Update Rhino.";
+                if (new Version(d.Rhino) < new Version(Product.MinimumRhino))
+                    d.RhinoProblem = "Rhino " + Product.MinimumRhino + " or newer is needed; found " + d.Rhino + ". Update Rhino.";
                 else if (d.Rhino != Product.TestedRhino)
                     d.Warnings.Add("Tested with Rhino " + Product.TestedRhino + "; found " + d.Rhino + ".");
             }

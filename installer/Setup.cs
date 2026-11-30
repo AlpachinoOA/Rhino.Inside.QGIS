@@ -226,6 +226,39 @@ namespace RhinoQgisSetup
             }
         }
 
+        private static bool IsBlocked(Exception error)
+        {
+            return error is IOException || error is UnauthorizedAccessException;
+        }
+
+        /// <summary>Renames a folder, waiting while another program (often a virus scanner reading
+        /// the files just unpacked) still holds something inside it.</summary>
+        private static void Move(string from, string to)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try { Directory.Move(from, to); return; }
+                catch (Exception error)
+                {
+                    if (!IsBlocked(error) || attempt == 12) throw;
+                    System.Threading.Thread.Sleep(150 * attempt);  // about 10 s in all
+                }
+            }
+        }
+
+        private static void Copy(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+            foreach (var folder in Directory.GetDirectories(from)) Copy(folder, Path.Combine(to, Path.GetFileName(folder)));
+        }
+
+        private static void TryDelete(string folder, bool wanted = true)
+        {
+            try { if (wanted && Directory.Exists(folder)) Directory.Delete(folder, true); }
+            catch (Exception error) { if (!IsBlocked(error)) throw; }
+        }
+
         /// <summary>Unpacks the plugin beside its final place, then swaps. A failure keeps the old one.</summary>
         public static void InstallPlugin(Options o, Record record, string profile, Action<string> say)
         {
@@ -236,6 +269,8 @@ namespace RhinoQgisSetup
                     ". Its link files may not open with " + Product.Version + ".");
             var plugins = Path.GetDirectoryName(target);
             Directory.CreateDirectory(plugins);
+            foreach (var kind in new[] { "-new-*", "-old-*" })  // left by an earlier run
+                foreach (var stale in Directory.GetDirectories(plugins, "." + PluginName + kind)) TryDelete(stale);
             var staging = Path.Combine(plugins, "." + PluginName + "-new-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             var previous = staging.Replace("-new-", "-old-");
             try
@@ -243,18 +278,30 @@ namespace RhinoQgisSetup
                 Unpack(staging, name => name);
                 if (InstalledVersion(staging) != Product.Version)
                     throw new InvalidOperationException("The package does not hold version " + Product.Version + ".");
-                if (Directory.Exists(target)) Directory.Move(target, previous);
-                try { Directory.Move(staging, target); }
+                if (Directory.Exists(target)) Move(target, previous);
+                try
+                {
+                    try { Move(staging, target); }
+                    catch (Exception error)
+                    {
+                        if (!IsBlocked(error)) throw;
+                        // something still holds the new folder: its files can be read, so copy them
+                        say("The unpacked folder could not be renamed; copying its files instead.");
+                        Copy(staging, target);
+                    }
+                }
                 catch
                 {
-                    if (Directory.Exists(previous)) Directory.Move(previous, target);
+                    TryDelete(target);
+                    if (Directory.Exists(previous)) Move(previous, target);
                     throw;
                 }
-                if (Directory.Exists(previous)) Directory.Delete(previous, true);
             }
             finally
             {
-                if (Directory.Exists(staging)) Directory.Delete(staging, true);
+                // the plugin is in place or the old one is back: a leftover folder is not a failure
+                TryDelete(staging);
+                TryDelete(previous, Directory.Exists(target));
             }
             record.Add("qgis", target);
             say("QGIS plugin " + (before.Length > 0 ? "updated from " + before : "installed") + " (profile '" + profile + "').");

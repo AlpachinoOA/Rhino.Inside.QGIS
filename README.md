@@ -23,6 +23,7 @@ Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving b
 
 ## What is new in 0.2.1
 
+- Setup no longer stops with "Access to the path ... is denied" when another program is still reading the files it has just unpacked.
 - **Rhino 8.12 and newer** can install it. Only Rhino 8.32 has been tested; older releases should work but have not been run.
 
 ## What was new in 0.2.0

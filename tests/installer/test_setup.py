@@ -10,6 +10,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import winreg
 import zipfile
@@ -46,6 +47,22 @@ def delete_tree(path):
     for child in children:
         delete_tree(path + "\\" + child)
     winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+
+
+def hold_a_new_file(plugins, seconds, held):
+    """Opens a file in the folder setup unpacks into. Python's open() does not share deleting,
+    so Windows refuses to rename the folder around it."""
+    end = time.time() + 60
+    while time.time() < end:
+        for path in plugins.glob(".rhino_inside_qgis-new-*/metadata.txt"):
+            try:
+                with open(path, "rb"):
+                    held.append(path.name)
+                    time.sleep(seconds)
+                return
+            except OSError:
+                pass
+        time.sleep(0.002)
 
 
 def main(work):
@@ -227,6 +244,22 @@ def main(work):
         (plugin("default") / "metadata.txt").write_text("[general]\nname=Rhino.Inside QGIS\nversion=9.9.9\n")
         check("a clean install replaces even a newer old copy", run("/clean", "/profiles=default") == 0
               and "version=0.2.1" in (plugin("default") / "metadata.txt").read_text("utf-8"))
+        # a virus scanner reading a file just unpacked, for a moment and for longer than setup waits
+        for seconds, label in ((2, "briefly"), (25, "for longer than setup waits")):
+            held = []
+            scanner = threading.Thread(target=hold_a_new_file, args=(plugin("default").parent, seconds, held))
+            scanner.start()
+            code = run("/profiles=default")
+            scanner.join()
+            text = log.read_text("utf-8-sig")
+            check(f"installs while a new file is held {label}",
+                  held and code == 0 and all((plugin("default") / n).read_bytes() == b for n, b in wanted.items()),
+                  f"held={held} code={code} {text[-800:]}")
+            check(f"the copy fallback is used only when needed ({label})",
+                  ("copying its files instead" in text) == (seconds > 20), text[-800:])
+        run("/profiles=default")
+        check("the next run clears what was left behind",
+              not [p for p in plugin("default").parent.iterdir() if p.name.startswith(".")])
         run("/uninstall")
     finally:
         delete_tree(TEST_KEY)

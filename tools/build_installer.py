@@ -27,6 +27,9 @@ PACKAGE_FILES = ("RhinoQgis.Rhino.rhp", "RhinoQgis.Rhino.deps.json", "RhinoQgis.
                  "RhinoQgis.GH.gha")
 
 
+PACKAGE_FOLDER = "net7.0"
+
+
 def lines(*items):
     return "".join(item + chr(10) for item in items)
 
@@ -35,12 +38,14 @@ def build_rhino_package(folder, version):
     """The Rhino plug-in and Grasshopper components as one Yak package, built offline
     by Rhino's own tool. Returns the .yak file."""
     stage = pathlib.Path(folder) / "yak"
-    stage.mkdir()
+    # Rhino on .NET Core reads the net7.0 folder. Rhino switched to .NET Framework in its settings
+    # skips it: files loose in the package folder made it report "Error loading RhinoQgis.Rhino.rhp".
+    (stage / PACKAGE_FOLDER).mkdir(parents=True)
     for name in PACKAGE_FILES:
         source = ROOT / "dotnet" / "bin" / name
         if not source.is_file():
             sys.exit(f"{source} is missing: build the projects in dotnet/ first.")
-        shutil.copy2(source, stage / name)
+        shutil.copy2(source, stage / PACKAGE_FOLDER / name)
     (stage / "manifest.yml").write_text(lines(
         "name: rhino-inside-qgis", f"version: {version}", "authors:", "- Rhino.Inside.QGIS developers",
         "description: Rhino plug-in and Grasshopper components of the Rhino.Inside.QGIS live link (test build)",

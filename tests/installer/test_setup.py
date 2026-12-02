@@ -129,10 +129,11 @@ def main(work):
               and recorded[1].strip().endswith("rhino-inside-qgis-0.2.1-rh8_12-win.yak"), str(recorded))
         with zipfile.ZipFile(work / "installed.yak") as archive:
             names = set(archive.namelist())
-            same = all(archive.read(n) == (ROOT / "dotnet" / "bin" / n).read_bytes()
+            same = all(archive.read("net7.0/" + n) == (ROOT / "dotnet" / "bin" / n).read_bytes()
                        for n in ("RhinoQgis.Rhino.rhp", "RhinoQgis.GH.gha"))
         check("the Rhino package holds the .rhp and .gha that were built, and no Rhino files",
-              same and {"manifest.yml", "RhinoQgis.Rhino.rhp", "RhinoQgis.GH.gha"} <= names
+              same and {"manifest.yml", "net7.0/RhinoQgis.Rhino.rhp", "net7.0/RhinoQgis.GH.gha"} <= names
+              and not {"RhinoQgis.Rhino.rhp", "RhinoQgis.GH.gha"} & names
               and not any("rhinocommon" in n.lower() or n.lower() == "grasshopper.dll" for n in names), str(names))
         check("an earlier registration of this plug-in was removed", key_values(OLD_PLUGIN) is None)
         check("program folder has notices, examples and uninstaller, and no user guide",

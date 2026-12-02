@@ -118,10 +118,27 @@ class PanelHost:
         import Rhino
         from System import Guid
 
-        if not Rhino.PlugIns.PlugIn.LoadPlugIn(Guid(PLUGIN_GUID)):
+        if not Rhino.PlugIns.PlugIn.LoadPlugIn(Guid(PLUGIN_GUID)) and not self._load_from_package():
             raise RuntimeError("The Rhino panel could not be loaded: " + (
                 "the installed package did not load." if installed_package()
                 else "the Rhino plug-in is not installed."))
+
+    def _load_from_package(self):
+        """Rhino registers a new package's plug-in only after its first start, so on the very first
+        run it does not know the plug-in yet: load the installed file itself, which registers it."""
+        import Rhino
+
+        folder = installed_package()
+        for version in sorted(os.listdir(folder), reverse=True) if folder else ():
+            path = os.path.join(folder, version, "net7.0", "RhinoQgis.Rhino.rhp")
+            if os.path.isfile(path):
+                try:
+                    result = Rhino.PlugIns.PlugIn.LoadPlugIn(path)
+                    return bool(result[0] if isinstance(result, tuple) else result)
+                except Exception:
+                    log.exception("Could not load %s", path)
+                return False
+        return False
 
     def open_panel(self):
         import Rhino

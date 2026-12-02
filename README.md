@@ -23,6 +23,7 @@ Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving b
 
 ## What is new in 0.2.1
 
+- Rhino set to run on .NET Framework no longer shows "Error loading RhinoQgis.Rhino.rhp" (the plugin is for .NET 7 and newer, which the QGIS link always uses, and Rhino now skips it instead of failing).
 - Setup no longer stops with "Access to the path ... is denied" when another program is still reading the files it has just unpacked.
 - **Rhino 8.12 and newer** can install it. Only Rhino 8.32 has been tested; older releases should work but have not been run.
 
@@ -139,6 +140,7 @@ More in the [troubleshooting section](docs/USER-GUIDE.md#troubleshooting).
 ## Known limits
 
 - Windows only. One link and one Rhino document at a time.
+- Rhino opened on its own on .NET Framework (Rhino's `SetDotNetRuntime` option) does not load the Rhino plugin or the Grasshopper components; switch it to .NET Core to use the panel there. The link started from QGIS is not affected.
 - Delete and the common Ctrl shortcuts work in Rhino's viewports; other keyboard shortcuts may not, and wheel scrolling in Rhino panels can fail at times.
 - Rhino runs on the same thread as QGIS, so long operations pause both. On a 14,400-object model a live edit paused both for about 0.4 s.
 - Without compact mode, a model with hundreds of Rhino layers is slow to link: each becomes its own QGIS layer.

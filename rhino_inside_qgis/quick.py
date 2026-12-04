@@ -221,6 +221,27 @@ def default_path(document):
     return path
 
 
+DOCUMENT_CRS, DOCUMENT_ORIGIN = "RhinoQgis.Gis.ModelCrs", "RhinoQgis.Gis.Origin"  # the same keys the Rhino plug-in writes
+
+
+def document_system(document):
+    """(EPSG code or definition, (east, north, up)) of the Rhino document, or None when none was set."""
+    crs = str(document.Strings.GetValue(DOCUMENT_CRS) or "").strip()
+    try:
+        origin = tuple(float(v) for v in str(document.Strings.GetValue(DOCUMENT_ORIGIN) or "").split(","))
+    except ValueError:
+        return None
+    if not crs or len(origin) < 2:
+        return None
+    return crs, (origin + (0.0,))[:3]
+
+
+def remember_system(document, crs_text, origin):
+    """Makes this the document's coordinate system, so that map files, CAD files and new links agree with it."""
+    document.Strings.SetString(DOCUMENT_CRS, str(crs_text))
+    document.Strings.SetString(DOCUMENT_ORIGIN, ",".join(repr(float(v)) for v in origin))
+
+
 def options():
     from .rhino_adapter.side import active_document, metres_per_unit, unit_name
 
@@ -228,6 +249,10 @@ def options():
     layers, box = model_layers(document)
     code, crs_note = suggested_crs()
     origin, origin_note = suggested_origin(code, box, metres_per_unit(document))
+    settled = document_system(document)
+    if settled is not None:  # this document already says where it is: a new link starts from that
+        code, crs_note = settled[0], "from this Rhino document's coordinate system"
+        origin, origin_note = settled[1], "where Rhino's 0,0,0 lies in this document's coordinate system"
     return {"path": default_path(document), "crs": code, "crsNote": crs_note, "origin": list(origin),
             "originNote": origin_note, "units": unit_name(document), "layers": layers}
 

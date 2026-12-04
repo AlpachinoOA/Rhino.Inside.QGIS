@@ -1,6 +1,6 @@
 # Rhino.Inside QGIS: user guide
 
-Version 0.2.1, a test release: its full automated test run is not finished, and it has had limited hands-on use.
+Version 0.3.0, a test release: checked by automated tests in real QGIS and Rhino 8.32, with limited hands-on use.
 
 ## What you need
 - Windows 11, 64-bit
@@ -17,7 +17,9 @@ The wizard installs, as you choose:
 - the **Rhino plug-in** (panel and `RQ` commands) and the **Grasshopper components**, as the Rhino package `rhino-inside-qgis`;
 - this guide and the examples, with **Start menu** shortcuts.
 
-**Upgrade:** run the newer setup. **Remove:** *Settings → Apps → Installed apps → Rhino.Inside.QGIS*, or *Uninstall* in the Start menu. It removes what setup installed. Your GeoPackages, `.3dm` files and Grasshopper definitions stay, as do the plugin's log files in your QGIS profile.
+**Updates:** setup looks (in the background) for a newer release on GitHub and, when there is one, offers to download that one instead; the file is run only after its checksum matches the one GitHub publishes. Once installed, QGIS does the same once a day: the **Settings** tab (the last one) then shows a green **Update available** button that downloads the new setup, asks you to confirm, and lets setup wait until QGIS and Rhino have closed. Both ask only for GitHub's public release page and send nothing about you or your projects; switch the daily check off with the box in **Settings**. **Upgrade:** run the newer setup. **Remove:** *Settings → Apps → Installed apps → Rhino.Inside.QGIS*, or *Uninstall* in the Start menu. It removes what setup installed. Your GeoPackages, `.3dm` files and Grasshopper definitions stay, as do the plugin's log files in your QGIS profile.
+
+**Rhino on .NET Framework:** if Rhino is set to run on .NET Framework (the `SetDotNetRuntime` command), it skips the Rhino plugin and the Grasshopper components silently, since they are built for .NET 7 and newer; the link started from QGIS is not affected. Switch Rhino to .NET Core to use the panel in Rhino on its own.
 
 **Rhino says "Error loading - RhinoQgis.Rhino":** two copies of the plug-in are registered. Close QGIS and Rhino, run setup, press **Remove old installations**, then install.
 
@@ -28,6 +30,10 @@ You can instead install only the QGIS plugin from the ZIP (*Plugins → Install 
 2. If a check shows **Problem**, follow its text. You can choose Rhino's *System* folder there.
 
 Rhino can start once per QGIS session. If it fails after loading began, restart QGIS.
+
+The green box at the top of the panel always says what to do next: start Rhino, make a link, go live, or what to look at when something is wrong.
+
+The **Settings** tab (the last one) has four groups: **In QGIS** (draw higher objects on top, on by default), **Live sync** (how long to wait for quiet), **Updates**, and **If something goes wrong** (log detail and the log folder).
 
 ## Quick start: New link from Rhino
 In Rhino started from QGIS, run `RQPanel` and press **New link from this model…** on the **Sync** tab. Everything is filled in; check it and press **Create link**.
@@ -48,8 +54,10 @@ A link connects one new GeoPackage with the open Rhino document.
 6. Heights: pick a vertical coordinate system, or state the unit your heights are in. Rhino's 0,0 is the link origin: never draw with map coordinates.
 
 ## Coordinates and accuracy
-- Positions and heights transfer to within a few billionths of a metre; an edit of 0.001 mm or more is detected. Display copies of solids can differ from the true shape by up to about 0.001 mm for room-sized objects; the stored shape is exact.
+- **Exact positions:** points, line and polyline vertices, and the corners of flat faces land in QGIS within one nanometre of where they are in Rhino (half the spacing of the numbers a computer stores, which is about 0.5 nm at a northing of 4,500 km and 1 nm at 8,000 km). This holds with or without an EPSG code, in metres, millimetres, centimetres, inches and feet (international or US survey). Rhino's own numbers are never changed by the link just sitting there, and an edit made in QGIS comes back exactly. A change smaller than 0.001 mm is not treated as an edit.
+- Flat faces with round edges (a column's top and bottom, a round hole) are stored with true arcs. Curved surfaces themselves (a cylinder's side) are shown as many small flat pieces (chords of the true surface, with every vertex on it); the exact shape stays stored in Rhino.
 - Rhino lengths are map-grid lengths, not ground lengths.
+- **Heights:** when you make or change a link, *Common height systems* lists well-known vertical systems (NAVD88, ODN, EVRF2007 and others), and a line says what Z means. Without a vertical system, choose the unit (metres, feet, US survey feet); which level heights start from is then not recorded. Changing between two height systems warns you when QGIS lacks the grid file for the best conversion.
 - Converting a layer between different datums is only as accurate as the operation QGIS uses; the warning states it.
 - **Coordinate system…** can *set* (relabel) or *change* (reproject) the link. After a change, 3D shapes are placed approximately; check the stated error first.
 
@@ -83,6 +91,27 @@ If the Rhino file has an Earth anchor, *From Rhino's Earth anchor* fills everyth
 - In Grasshopper use **Attribute Table** (pick only the keys you need; turn on *Update on change* to follow QGIS) and **Write Attribute Table** (preview first, then *Apply*).
 - Field Calculator edits reach Rhino with the next **Push**, or at once with the live link. For a new field, click **Send to Rhino** in the QGIS message bar.
 - With thousands of objects, a sync into Rhino takes seconds, during which both programs wait.
+
+## The document's coordinate system and Earth Anchor Point
+Every Rhino document can have one **active coordinate system** (an EPSG code) and the position of Rhino's 0,0,0 in it, tied to Rhino's **Earth Anchor Point**. Map files, DWG and DXF files and Grasshopper then all land in the same place and are reprojected to it.
+- **`RQProjectCrs`** opens a window: the coordinate system, where Rhino's 0,0,0 lies (east, north, up), and a tick to also set the Earth Anchor Point (latitude and longitude of that point, and the direction of true north in the model, so the grid convergence is right). **From the Earth Anchor Point** reads a document that already has one (its UTM zone and position) as a suggestion. Checked against QGIS: the anchor's latitude, longitude and true-north direction match QGIS's own conversion.
+- **When it is not set**, you are asked each time: the import window shows the file's system and offers to make the choice the document's (ticked while nothing is set), export asks for it, and `RQImportCad` opens the window first.
+- **`RQImportCad`** imports a DWG or DXF through Rhino's own importer, asks which coordinate system the file's numbers are in (empty: the document's), then places it: a file in absolute map coordinates is moved next to Rhino's 0,0,0; a file in another system is reprojected (a fitted rotation, scale and shift, with the largest error shown). Rhino's own DXF/DWG options still apply. Heights follow the origin height and the unit.
+- **In the panel:** the header always shows the active coordinate system; on the **Place** tab, **Change…** opens the same window as `RQProjectCrs`, and **Reproject layers…** moves the objects of ticked layers from the coordinate system (and zero point) their numbers are in now into the document's. Moving is exact for points and a fitted rotation, scale and shift for the rest, with the largest error shown. It does not touch the QGIS link: use *Coordinate system…* on the Link tab for a linked model.
+- **QGIS links and the document agree:** a new link (from Rhino's window or from QGIS) starts from the document's coordinate system and origin, and when a link is made or opened, its system and origin become the document's.
+- **`RQExportCad`** writes the selected objects to a DWG or DXF in map coordinates (or another coordinate system you give), from copies, so the document is not changed. Rhino's own DXF/DWG options still apply.
+- **Grasshopper:** group **Coordinates** has **Project CRS** (reads the system, origin, latitude, longitude and elevation) and **Set Project CRS** (EPSG, an origin or latitude and longitude, an Anchor switch and an Apply switch; nothing changes until Apply is on). They need no QGIS and no link.
+
+## Map files without QGIS
+Rhino can read and write shapefiles, GeoJSON and GeoPackages on its own, with no QGIS and no link. The commands are in the same Rhino package as the panel, so they work in Rhino opened by itself on .NET Core (the normal case) and in Rhino opened from QGIS.
+- **Import window:** whenever a map file comes in (`RQImportGis`, Rhino's File > Import, or the panel's button), a window asks for the **coordinate system of the file** (filled in from the file; type it when the file does not say), the **coordinate system Rhino's numbers use** (the data is converted to it) and **where Rhino's 0,0,0 lies** in that system. A live line says how big the data is and where its centre lands, and warns when it lands far from Rhino's 0,0 or the file's system looks wrong. **Centre on the data** fills in a rounded origin. To **redo a placement**, import the same file again with *Replace what an earlier import put on the same layers* ticked (an option, off until you tick it, because it deletes what is on those layers), or undo the import. Typed on the command line (scripted), the questions are asked as prompts instead.
+- **`RQImportGis`** asks for a file (a picker opens; or type the path), then for the coordinate system Rhino's numbers should use and for where Rhino's 0,0,0 lies in it. Leave both empty to keep the file's own system, with a rounded centre of the data as the origin; a longitude/latitude file gets the UTM zone of its centre. Each layer of the file becomes a Rhino layer under `GIS`; points, polylines and flat surfaces (polygons with their holes) are made, and every column becomes a key-value pair on the objects.
+- **`RQExportGis`** takes the selected points, curves, flat surfaces and solids, asks for a file name (`.shp`, `.geojson` or `.gpkg`), for the coordinate system Rhino's numbers use (it remembers the last one imported) and for the system of the file. Closed flat curves become polygons; solids are written as their footprint; keys become columns; a `.prj` is written beside a shapefile.
+- **Rhino's own File > Import** lists shapefile, GeoJSON and GeoPackage, and the panel's **Import map file…** button opens any of them. Both reuse the coordinate system and origin of the last import in the document, so several files line up. With Rhino opened from QGIS and a link open, a shapefile still joins the link as a layer; everything else is imported as Rhino objects.
+- **From Rhino to QGIS:** the panel's **Open QGIS** button brings QGIS forward when Rhino was opened from it. In Rhino on its own it starts QGIS; with objects selected it first saves them as a GeoPackage and opens QGIS with that file loaded. A Rhino on its own cannot be linked live: for the live link, start Rhino from QGIS.
+- **Conversions** use PROJ, the same engine as QGIS, so the numbers match QGIS's. In tests, a point converted to longitude/latitude equalled QGIS's result exactly, positions written and read back were exact to the last digit, and 50,000 points came in or went out in under a second for each format.
+- **3D:** heights are kept in all three formats (shapefile PointZ, PolyLineZ and PolygonZ; GeoJSON's third number; GeoPackage Z). A height on the map is Rhino's height plus the origin height, so a flat model at a non-zero origin height is written as 3D. A file whose heights are all zero is written as 2D. Checked against QGIS to under a nanometre.
+- **Limits:** a GeoPackage is written one layer per file; heights move only by the origin height and the unit; meshes, SubDs and blocks are skipped with a note. The commands report what was left out.
 
 ## Import a shapefile
 **In Rhino** (*File -> Import* and choose ESRI Shapefile, the Sync tab's **Import shapefile**, or command `RQImportShp`). Rhino must have been opened from QGIS. *File -> Import* offers the type after the new plug-in has loaded once:
@@ -159,9 +188,11 @@ Rhino object **user text** and QGIS fields are the same attributes.
 - Not synced: user text on geometry, layers or the whole document; object colors and materials.
 
 ## Grasshopper
-Open Grasshopper **from QGIS** so that the **QGIS** tab is there. Start with **QGIS Samples** (group Help): right-click it for examples by topic, each with an explanation.
+Open Grasshopper **from QGIS** so that the **QGIS** tab is there. Start with **QGIS Samples** (group Help): right-click it for examples by topic. Each is placed with the name of a real linked layer already filled in, steps in coloured groups (read, change, write), and a short explanation; the writing ones start with Apply off. The three definitions in the Start menu's *Grasshopper examples* work the same way, with sliders and an Apply switch.
 
 **Writing has two steps, as in QGIS.** **Apply** puts changes *into* QGIS: you see them and can undo them, but they are not yet in the file. To keep them, right-click the component and tick **Save after writing**, use **Save QGIS Edits**, or switch on auto-save for the link. A component only previews until Apply is on and never applies unchanged inputs twice; if its features were changed by hand it says so (*Apply again* overwrites).
+
+**Other Grasshopper and Rhino plug-ins.** Keys are Rhino's own object user text (the link adds only its two marks `rq_uuid` and `rq_link` to each linked object, so leave those alone), so plug-ins that read or write it (Elefront and similar) see the same keys as QGIS. Checked with a bake that carries user text from the start, `ModifyAttributes`, and an object edited and committed in place: each reaches QGIS, and a value edited in QGIS comes back with the key's spelling, accents and case untouched. Geometry from **QGIS Reference** and **Query Features** carries the Rhino object's id (when a feature is one Rhino object), which is what such plug-ins use to find an object's attributes. Keys on the geometry itself appear as `@geometry:key`; layer and document text in the `rhino_texts` table.
 
 - **QGIS Reference:** select features in QGIS and double-click it (right-click for the Rhino selection, or to add). The definition keeps hold of them, and their shapes and values follow edits.
 - **Live Table:** give it a layer and double-click it. Edit cells; click a header to sort and see statistics; **Field calculator** (any QGIS expression, preview first, all rows or the selected ones); **Set value** on many rows; **New column**; **Select** or **Zoom** in QGIS; **Copy** to a spreadsheet.

@@ -30,9 +30,18 @@ def _runtime():
     return getattr(sys, RUNTIME_ATTRIBUTE, None)
 
 
+LONGEST_BUNDLED = 90  # the longest path below a copy's folder: <id>/pythonnet/runtime/Python.Runtime.deps.json and more
+WINDOWS_PATH_LIMIT = 260
+
+
 def runtime_root(*parts) -> str:
-    """Where binaries are loaded from: in the QGIS profile, outside the plugin folder."""
-    return os.path.join(QgsApplication.qgisSettingsDirPath(), "rhino_inside_qgis", "runtime", *parts)
+    """Where binaries are loaded from: in the QGIS profile, outside the plugin folder.
+    Windows stops at 260 characters for a loaded file, so a very long profile path gets a short place instead."""
+    root = os.path.join(QgsApplication.qgisSettingsDirPath(), "rhino_inside_qgis", "runtime")
+    if len(os.path.join(root, *parts)) + LONGEST_BUNDLED >= WINDOWS_PATH_LIMIT:
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP") or "C:\\"
+        root = os.path.join(base, "RhinoInsideQGIS", "runtime")
+    return os.path.join(root, *parts)
 
 
 def _load_dotnet(vendor: str, rhino_system: str) -> None:

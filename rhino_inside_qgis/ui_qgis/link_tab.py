@@ -166,7 +166,7 @@ class LinkTab(QWidget):
         layout.addWidget(hint)
 
     def new_link(self):
-        dialog = NewLinkDialog(self)
+        dialog = NewLinkDialog(self, self._controller)
         while dialog.exec_() == QDialog.Accepted:
             values = dialog.values()
             if not values["path"]:
@@ -209,7 +209,11 @@ class LinkTab(QWidget):
             if plan is None:
                 self._show_last_problem()
                 continue
-            if QMessageBox.question(self, tr("Coordinate system"), plan.text() + "\n\n" + tr("Continue?"),
+            note = ""
+            if request["mode"] == "change":
+                note = vcrs.transformation_note(vcrs.from_text(link.settings.crs),
+                                                vcrs.combine(vcrs.from_text(request["crs"]), vcrs.from_text(request["vertical"])))
+            if QMessageBox.question(self, tr("Coordinate system"), plan.text() + ("\n\n" + note if note else "") + "\n\n" + tr("Continue?"),
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 continue
             if not self._controller.change_coordinates(**request):

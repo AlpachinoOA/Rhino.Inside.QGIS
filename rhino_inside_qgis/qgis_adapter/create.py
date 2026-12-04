@@ -192,7 +192,7 @@ def create_empty_layer(path, table, family, crs, curves=False):
 
 def create_link(path, crs, origin, rhino_metres_per_unit, rhino_units, sources=(), rhino_layers=(),
                 proxy_mode="surface", quality="standard", new_keys="ask", vertical=None, height_unit="",
-                curves=True, adopt=(), all_layers=False, report=None, compact=False):
+                curves=True, adopt=(), all_layers=False, report=None, compact=False, draw_by_height=True):
     """``sources`` are QGIS vector layers to copy. ``rhino_layers`` are families
     ("point", "line", "polygon") to create empty for objects drawn in Rhino.
 
@@ -269,7 +269,7 @@ def create_link(path, crs, origin, rhino_metres_per_unit, rhino_units, sources=(
             vertical_crs=vcrs.as_text(up), z_unit_scale=z_scale,
             unit_scale=scale, rhino_units=rhino_units, tolerance=CHANGE_TOLERANCE_METRES / metres_per_unit(crs),
             proxy_mode=proxy_mode, quality=quality, new_keys=new_keys, curves=curves,
-            all_layers=bool(all_layers), draw_by_height=True, compact_paths=compact_paths)
+            all_layers=bool(all_layers), draw_by_height=bool(draw_by_height), compact_paths=compact_paths)
         schema = Registry()
         planned += adopted
         for info, layer in planned:

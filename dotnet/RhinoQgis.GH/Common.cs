@@ -22,7 +22,7 @@ namespace RhinoQgis.GH
         public override string Description => "Read and write the QGIS layers of the open link.";
         public override Guid Id => new Guid("0b7c5d2e-93a1-4f6a-8d4e-1c2f9a7b5e30");
         public override string AuthorName => "Rhino.Inside.QGIS developers";
-        public override string Version => "0.2.1";
+        public override string Version => "0.3.0";
     }
 
     /// <summary>Geometry in the bridge's form: zlib-compressed Rhino JSON, base64.</summary>
@@ -44,6 +44,19 @@ namespace RhinoQgis.GH
             using var zip = new ZLibStream(packed, CompressionMode.Decompress);
             using var reader = new StreamReader(zip, Encoding.UTF8);
             return CommonObject.FromJSON(reader.ReadToEnd()) as GeometryBase;
+        }
+
+        /// <summary>The Grasshopper form of a shape. When it stands for one object that exists in the Rhino
+        /// document, the goo carries that object's id (as a Geometry parameter does for referenced Rhino
+        /// objects), so plug-ins that read a Rhino object's attributes from its id, such as Elefront,
+        /// find the object and its user text.</summary>
+        public static object ToGoo(GeometryBase geometry, string? objectId, bool onlyShape = true)
+        {
+            var goo = ToGoo(geometry);
+            if (onlyShape && objectId != null && Guid.TryParse(objectId, out var id) && goo is IGH_GeometricGoo geometric
+                && Rhino.RhinoDoc.ActiveDoc?.Objects.FindId(id) != null)
+                geometric.ReferenceID = id;
+            return goo;
         }
 
         public static object ToGoo(GeometryBase geometry) => geometry switch

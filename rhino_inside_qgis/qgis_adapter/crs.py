@@ -42,6 +42,28 @@ def vertical(crs, layer=None):
     return QgsCoordinateReferenceSystem()
 
 
+def transformation_note(source, target) -> str:
+    """Words for a height conversion that QGIS cannot make as well as it could, such as a grid file
+    that is not installed. Empty when nothing needs saying or when it cannot be told."""
+    try:
+        from qgis.core import QgsDatumTransform
+
+        before, after = vertical(source), vertical(target)
+        if not (before.isValid() and after.isValid()) or before.authid() == after.authid():
+            return ""
+        operations = QgsDatumTransform.operations(source, target)
+        if not operations:
+            return "QGIS knows no way to convert heights between these two systems; only the unit would change."
+        best = operations[0]
+        if best.isAvailable:
+            return ""
+        grids = ", ".join(sorted({g.shortName for g in best.grids if not g.isAvailable})) or best.name
+        return (f"The best conversion between these height systems needs a grid file that is not installed ({grids}). "
+                "QGIS would use a less exact one. Install it with QGIS's Settings > Options > Transformations.")
+    except Exception:  # a note, never a reason to stop
+        return ""
+
+
 def combine(flat, up):
     """``flat`` alone, or the compound of ``flat`` and the vertical system ``up``."""
     flat = horizontal(flat)

@@ -1,0 +1,318 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Rhino;
+using Rhino.DocObjects;
+using Rhino.Geometry;
+using RhinoQgis.Gis;
+
+namespace RhinoQgis
+{
+    /// <summary>Brings GIS files into Rhino and takes Rhino objects out to GIS files, with no QGIS and no link.
+    /// Nothing here runs until a command asks for it, so opening Rhino is not slowed down.</summary>
+    public static partial class GisRhino
+    {
+        public const string ModelCrsKey = GisProject.CrsKey, OriginKey = GisProject.OriginKey;
+
+        public sealed class ImportOptions
+        {
+            public string ModelCrs = "";        // what Rhino's numbers mean; empty: the file's own system (a UTM zone for longitude/latitude)
+            public double[]? Origin;            // the model system's position of Rhino's 0,0,0; null: a rounded centre of the data
+            public string FileCrs = "";         // when the file does not say
+            public string LayerRoot = "GIS";
+            public bool MakeActive;             // set the document's coordinate system and Earth Anchor Point from this import
+            public bool Replace;                // delete what is on the same layers first, so that an import can be redone
+        }
+
+        public sealed class ExportOptions
+        {
+            public string FileCrs = "";         // the system of the file to write; empty: the model's own
+            public string ModelCrs = "";        // what Rhino's numbers mean; empty: what this document remembers
+            public double[]? Origin;            // null: what this document remembers, else 0,0,0
+            public bool ClosedCurvesAsPolygons = true;
+        }
+
+        public sealed class Report
+        {
+            public int Objects;
+            public readonly List<string> Files = new List<string>();
+            public readonly List<string> Notes = new List<string>();
+            public string ModelCrs = "";
+            public double[] Origin = new double[3];
+        }
+
+        private static double MetresPerRhinoUnit(RhinoDoc doc) => RhinoMath.UnitScale(doc.ModelUnitSystem, UnitSystem.Meters);
+
+        private static string UtmFor(IEnumerable<Table> tables)
+        {
+            double x = 0, y = 0; var n = 0;
+            foreach (var t in tables) foreach (var f in t.Features) if (f.Shape != null) foreach (var p in f.Shape.Parts) foreach (var r in p) { x += r[0]; y += r[1]; n++; break; }
+            if (n == 0) return "EPSG:3857";
+            x /= n; y /= n;
+            var zone = (int)Math.Floor((x + 180) / 6) + 1;
+            return "EPSG:" + ((y >= 0 ? 32600 : 32700) + Math.Min(60, Math.Max(1, zone)));
+        }
+
+        // ------------------------------------------------------------------------------------ import
+
+        public static Report Import(RhinoDoc doc, string path, ImportOptions options) => Run(doc, Prepare(path), options);
+
+        /// <summary>Places a file that was read (and perhaps looked at in the import window) into the document.</summary>
+        public static Report Run(RhinoDoc doc, Prepared prepared, ImportOptions options)
+        {
+            var report = new Report();
+            var tables = prepared.Tables;
+            report.Notes.AddRange(prepared.Notes);
+            var fileCrs = options.FileCrs.Length > 0 ? options.FileCrs : prepared.FileCrs;
+            if (fileCrs.Length == 0) throw new GisException("The file does not say which coordinate system it uses. Give it (for example EPSG:32635).");
+            using var from = Crs.Parse(fileCrs);
+            var modelText = options.ModelCrs.Length > 0 ? options.ModelCrs : from.IsGeographic ? UtmFor(tables) : fileCrs;
+            using var model = Crs.Parse(modelText);
+            if (model.IsGeographic) throw new GisException("Rhino needs a projected coordinate system, with lengths. Choose one such as EPSG:32635.");
+            if (!from.SameAs(model)) { Crs.Convert(tables, from, model); report.Notes.Add($"Coordinates were converted from {fileCrs} to {modelText}."); }
+            var scale = model.MetresPerUnit / MetresPerRhinoUnit(doc);
+            var placement = Placement.Around(tables, scale);
+            if (options.Origin != null) { placement.East = options.Origin[0]; placement.North = options.Origin[1]; placement.Up = options.Origin.Length > 2 ? options.Origin[2] : 0; }
+            placement.Apply(tables, true);
+            report.ModelCrs = modelText;
+            report.Origin = new[] { placement.East, placement.North, placement.Up };
+
+            var tolerance = doc.ModelAbsoluteTolerance;
+            var undo = doc.BeginUndoRecord("Import GIS file");
+            try
+            {
+                foreach (var table in tables)
+                {
+                    var layerIndex = Layer(doc, options.LayerRoot + "::" + (table.Name.Length > 0 ? table.Name : "layer"));
+                    if (options.Replace)
+                    {
+                        var removed = Clear(doc, layerIndex);
+                        if (removed > 0) report.Notes.Add($"Replaced {removed} object(s) from an earlier import on layer {table.Name}.");
+                    }
+                    foreach (var feature in table.Features)
+                    {
+                        if (feature.Shape == null) continue;
+                        var attributes = new ObjectAttributes { LayerIndex = layerIndex };
+                        for (var i = 0; i < table.Fields.Length && i < feature.Values.Length; i++)
+                            if (!string.IsNullOrEmpty(feature.Values[i])) attributes.SetUserString(table.Fields[i], feature.Values[i]);
+                        report.Objects += Add(doc, feature.Shape, attributes, tolerance, report.Notes);
+                    }
+                }
+            }
+            finally { doc.EndUndoRecord(undo); }
+            if (options.MakeActive) report.Notes.Add(GisProject.Set(doc, modelText, report.Origin, true));
+            doc.Views.Redraw();
+            return report;
+        }
+
+        private static int Layer(RhinoDoc doc, string path)
+        {
+            var existing = doc.Layers.FindByFullPath(path, -1);
+            if (existing >= 0) return existing;
+            var parentId = Guid.Empty; var current = "";
+            foreach (var name in path.Split(new[] { "::" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = current.Length == 0 ? name : current + "::" + name;
+                var index = doc.Layers.FindByFullPath(current, -1);
+                if (index < 0)
+                {
+                    var layer = new Layer { Name = name };
+                    if (parentId != Guid.Empty) layer.ParentLayerId = parentId;
+                    index = doc.Layers.Add(layer);
+                }
+                parentId = doc.Layers[index].Id;
+            }
+            return doc.Layers.FindByFullPath(path, -1);
+        }
+
+        /// <summary>For "Open in QGIS" from Rhino on its own: the selected objects become map files (one per kind
+        /// of shape) in the coordinate system the document remembers, and their paths come back.
+        /// A separate method, so that the map-file library is loaded only when it is really used.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static string TryExport(RhinoDoc doc, IEnumerable<RhinoObject> objects, string path, string modelCrs, List<string> files, out bool ok)
+        {
+            try
+            {
+                var report = Export(doc, objects, path, new ExportOptions { ModelCrs = modelCrs });
+                files.AddRange(report.Files);
+                ok = true;
+                return $"Wrote {report.Objects} object(s) to {string.Join(", ", report.Files)}." + (report.Notes.Count > 0 ? "\n" + string.Join("\n", report.Notes.Distinct()) : "");
+            }
+            catch (Exception error) when (error is GisException || error is System.IO.IOException || error is UnauthorizedAccessException)
+            {
+                ok = false;
+                return "Could not write the map file: " + error.Message;
+            }
+        }
+
+        private static Point3d P(double[] r, int i) => new Point3d(r[i], r[i + 1], r[i + 2]);
+
+        private static PolylineCurve Line(double[] ring)
+        {
+            var polyline = new Polyline(ring.Length / 3);
+            for (var i = 0; i < ring.Length; i += 3) polyline.Add(P(ring, i));
+            return new PolylineCurve(polyline);
+        }
+
+        private static int Add(RhinoDoc doc, Shape shape, ObjectAttributes attributes, double tolerance, List<string> notes)
+        {
+            var made = 0;
+            foreach (var part in shape.Parts)
+            {
+                switch (shape.Kind)
+                {
+                    case Kind.Point:
+                        doc.Objects.AddPoint(P(part[0], 0), attributes); made++;
+                        break;
+                    case Kind.Line:
+                        if (part[0].Length >= 6) { doc.Objects.AddCurve(Line(part[0]), attributes); made++; }
+                        break;
+                    default:
+                        var curves = part.Where(r => r.Length >= 12).Select(Line).ToList();
+                        if (curves.Count == 0) break;
+                        var breps = Brep.CreatePlanarBreps(curves, Math.Max(tolerance, 1e-9));
+                        if (breps != null && breps.Length > 0) { foreach (var brep in breps) { doc.Objects.AddBrep(brep, attributes); made++; } }
+                        else
+                        {
+                            foreach (var curve in curves) { doc.Objects.AddCurve(curve, attributes); made++; }
+                            notes.Add("A polygon that is not flat was added as closed curves.");
+                        }
+                        break;
+                }
+            }
+            return made;
+        }
+
+        // ------------------------------------------------------------------------------------ export
+
+        public static Report Export(RhinoDoc doc, IEnumerable<RhinoObject> objects, string path, ExportOptions options)
+        {
+            var report = new Report();
+            var modelText = options.ModelCrs.Length > 0 ? options.ModelCrs : doc.Strings.GetValue(ModelCrsKey) ?? "";
+            if (modelText.Length == 0) throw new GisException("This document does not remember a coordinate system. Give the one Rhino's numbers are in (for example EPSG:32635).");
+            var origin = options.Origin ?? ParseOrigin(doc.Strings.GetValue(OriginKey)) ?? new double[3];
+            using var model = Crs.Parse(modelText);
+            if (model.IsGeographic) throw new GisException("Rhino's numbers need a projected coordinate system, with lengths.");
+            var placement = new Placement { East = origin[0], North = origin[1], Up = origin.Length > 2 ? origin[2] : 0, Scale = model.MetresPerUnit / MetresPerRhinoUnit(doc) };
+            placement.HeightScale = placement.Scale;
+            var tolerance = Math.Max(doc.ModelAbsoluteTolerance, 1e-9);
+
+            var tables = new Dictionary<Kind, Table>();
+            var rows = new List<(Table table, Feature feature, Dictionary<string, string> pairs)>();
+            var skipped = new Dictionary<string, int>();
+            foreach (var obj in objects)
+            {
+                var shapes = Shapes(obj.Geometry, tolerance, options.ClosedCurvesAsPolygons, report.Notes);
+                if (shapes == null) { var name = obj.Geometry.ObjectType.ToString(); skipped[name] = skipped.TryGetValue(name, out var c) ? c + 1 : 1; continue; }
+                foreach (var shape in shapes)
+                {
+                    if (!tables.TryGetValue(shape.Kind, out var table)) tables[shape.Kind] = table = new Table { Name = shape.Kind == Kind.Point ? "points" : shape.Kind == Kind.Line ? "lines" : "polygons", Kind = shape.Kind };
+                    var keys = obj.Attributes.GetUserStrings();
+                    var feature = new Feature { Shape = shape };
+                    rows.Add((table, feature, keys.AllKeys.Where(k => !k.StartsWith("rq_")).ToDictionary(k => k, k => keys[k] ?? "")));
+                    table.Features.Add(feature);
+                }
+                report.Objects++;
+            }
+            // every key seen on a table's objects becomes a column of it
+            foreach (var table in tables.Values)
+            {
+                var mine = rows.Where(r => r.table == table).ToList();
+                var keys = mine.SelectMany(r => r.pairs.Keys).Distinct().ToArray();
+                table.Fields = keys;
+                foreach (var (_, feature, pairs) in mine) feature.Values = keys.Select(k => pairs.TryGetValue(k, out var v) ? v : "").ToArray();
+            }
+            foreach (var pair in skipped) report.Notes.Add($"{pair.Value} {pair.Key} object(s) were left out: that kind of object has no map shape.");
+            if (tables.Count == 0) throw new GisException("None of the objects has a shape that can be written to a map file.");
+
+            var list = tables.Values.ToList();
+            placement.Apply(list, false);
+            // heights are written whenever any is not zero on the map: decided after the origin height is added
+            foreach (var t in list) t.HasZ = t.Features.Any(f => f.Shape!.Parts.Any(p => p.Any(r => Enumerable.Range(0, r.Length / 3).Any(i => Math.Abs(r[i * 3 + 2]) > 0))));
+            var fileText = options.FileCrs.Length > 0 ? options.FileCrs : modelText;
+            Crs? file = null;
+            try
+            {
+                if (!string.Equals(fileText, modelText, StringComparison.OrdinalIgnoreCase)) { file = Crs.Parse(fileText); Crs.Convert(list, model, file); report.Notes.Add($"Coordinates were converted from {modelText} to {fileText}."); }
+                var target = file ?? model;
+                foreach (var t in list) report.Notes.AddRange(t.Notes);
+                if (System.IO.Path.GetExtension(path).Equals(".gpkg", StringComparison.OrdinalIgnoreCase) && list.Count > 1)
+                {   // a GeoPackage holds one layer per call here: one file per kind
+                    foreach (var t in list) report.Files.AddRange(Exchange.Write(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path) ?? "", System.IO.Path.GetFileNameWithoutExtension(path) + "_" + t.Name + ".gpkg"), new[] { t }, target));
+                }
+                else report.Files.AddRange(Exchange.Write(path, list, target));
+                foreach (var t in list) report.Notes.AddRange(t.Notes.Where(n => !report.Notes.Contains(n)));
+            }
+            finally { file?.Dispose(); }
+            report.ModelCrs = modelText; report.Origin = origin;
+            return report;
+        }
+
+        private static double[]? ParseOrigin(string? text) => GisProject.ParseOrigin(text);
+
+        private static double[] Flat(Polyline polyline, bool close)
+        {
+            var points = polyline.ToList();
+            if (close && points.Count > 0 && points[0].DistanceTo(points[points.Count - 1]) > 0) points.Add(points[0]);
+            var flat = new double[points.Count * 3];
+            for (var i = 0; i < points.Count; i++) { flat[i * 3] = points[i].X; flat[i * 3 + 1] = points[i].Y; flat[i * 3 + 2] = points[i].Z; }
+            return flat;
+        }
+
+        private static Polyline? Trace(Curve curve, double tolerance, List<string> notes)
+        {
+            if (curve.TryGetPolyline(out var exact)) return exact;
+            var approximated = curve.ToPolyline(0, 0, 0.1, 0, 0, tolerance, 0, 0, true);
+            if (approximated == null || !approximated.TryGetPolyline(out var polyline)) return null;
+            var note = $"Curves that are not straight were cut into short straight pieces within {tolerance.ToString("G3", CultureInfo.InvariantCulture)} model units.";
+            if (!notes.Contains(note)) notes.Add(note);
+            return polyline;
+        }
+
+        /// <summary>The map shapes of one Rhino geometry, or null when it has none.</summary>
+        private static List<Shape>? Shapes(GeometryBase geometry, double tolerance, bool closedAsPolygons, List<string> notes)
+        {
+            switch (geometry)
+            {
+                case Rhino.Geometry.Point point: return new List<Shape> { Shape.Point(point.Location.X, point.Location.Y, point.Location.Z) };
+                case Curve curve:
+                {
+                    var polyline = Trace(curve, tolerance, notes);
+                    if (polyline == null || polyline.Count < 2) return null;
+                    if (closedAsPolygons && curve.IsClosed && curve.IsPlanar(tolerance) && polyline.Count >= 4)
+                    {
+                        var polygon = new Shape(Kind.Polygon); polygon.Parts.Add(new List<double[]> { Flat(polyline, true) });
+                        return new List<Shape> { polygon };
+                    }
+                    var line = new Shape(Kind.Line); line.Parts.Add(new List<double[]> { Flat(polyline, false) });
+                    return new List<Shape> { line };
+                }
+                case Extrusion extrusion: return Shapes(extrusion.ToBrep(), tolerance, closedAsPolygons, notes);
+                case Brep brep:
+                {
+                    var shape = new Shape(Kind.Polygon);
+                    var bottom = brep.GetBoundingBox(true).Min.Z;
+                    var flat = brep.Faces.Where(f => f.IsPlanar(tolerance)).ToList();
+                    var down = brep.IsSolid ? flat.Where(f => Math.Abs(f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid).Z) > 0.99 && f.GetBoundingBox(true).Max.Z <= bottom + Math.Max(tolerance * 10, 1e-6)).ToList() : flat;
+                    if (brep.IsSolid && down.Count == 0) down = flat;
+                    foreach (var face in down)
+                    {
+                        var rings = new List<double[]>();
+                        foreach (var loop in face.Loops.OrderBy(l => l.LoopType == BrepLoopType.Outer ? 0 : 1))
+                        {
+                            if (loop.LoopType != BrepLoopType.Outer && loop.LoopType != BrepLoopType.Inner) continue;
+                            var loopCurve = loop.To3dCurve();
+                            var polyline = loopCurve == null ? null : Trace(loopCurve, tolerance, notes);
+                            if (polyline != null && polyline.Count >= 4) rings.Add(Flat(polyline, true));
+                        }
+                        if (rings.Count > 0) shape.Parts.Add(rings);
+                    }
+                    if (brep.IsSolid && down.Count > 0) { var note = "Solids are written as their footprint (its flat faces at the bottom)."; if (!notes.Contains(note)) notes.Add(note); }
+                    return shape.Parts.Count == 0 ? null : new List<Shape> { shape };
+                }
+                default: return null;
+            }
+        }
+    }
+}

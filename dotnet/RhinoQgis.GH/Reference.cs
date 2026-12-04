@@ -112,7 +112,7 @@ namespace RhinoQgis.GH
                 foreach (var blob in feature.GetProperty("geometry").EnumerateArray())
                 {
                     var shape = Wire.Decode(blob.GetString()!);
-                    if (shape != null) geometry.Append((IGH_Goo)Wire.ToGoo(shape), branch);
+                    if (shape != null) geometry.Append((IGH_Goo)Wire.ToGoo(shape, Text(feature, "uuid"), feature.GetProperty("geometry").GetArrayLength() == 1), branch);
                 }
                 keys.EnsurePath(branch);
                 values.EnsurePath(branch);

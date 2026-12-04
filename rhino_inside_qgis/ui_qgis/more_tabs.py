@@ -3,12 +3,14 @@ import logging
 import os
 
 from qgis.core import QgsMapLayerType, QgsProject
-from qgis.PyQt.QtCore import QCoreApplication, Qt, QUrl
+from qgis.PyQt.QtCore import QCoreApplication, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
-                                 QFormLayout, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox, QPushButton, QTableWidget,
+                                 QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox, QPushButton, QTableWidget,
                                  QTableWidgetItem, QVBoxLayout, QWidget)
 
+from ..app.state import LinkStatus
+from ..app import updater
 from ..core import compact
 
 
@@ -255,10 +257,63 @@ class IssuesTab(QWidget):
             self._export(path)
 
 
+class _Background:
+    """Runs one function in a thread and hands its result back on the interface thread."""
+
+    def __init__(self, work, done):
+        import threading
+
+        self._outcome = None
+        self._timer = QTimer()
+        self._timer.setInterval(200)
+        self._timer.timeout.connect(lambda: self._poll(done))
+
+        def run():
+            try:
+                self._outcome = (True, work())
+            except Exception as error:  # reported by the caller
+                self._outcome = (False, error)
+
+        threading.Thread(target=run, daemon=True).start()
+        self._timer.start()
+
+    def _poll(self, done):
+        if self._outcome is not None:
+            self._timer.stop()
+            done(*self._outcome)
+
+
 class SettingsTab(QWidget):
-    def __init__(self, controller, settings, log_file):
+    def __init__(self, controller, settings, log_file, host=None):
         super().__init__()
+        self._settings, self._host = settings, host
+        self._release, self._ready, self._busy, self._jobs = None, "", False, []
+        self._announce = False
         layout = QVBoxLayout(self)
+
+        def section(title):
+            box = QGroupBox(title)
+            inner = QVBoxLayout(box)
+            layout.addWidget(box)
+            return inner
+
+        drawing = section(tr("In QGIS"))
+        self.top_view = QCheckBox(tr("Draw higher objects on top of lower ones (like a top view)"))
+        self.top_view.setObjectName("drawByHeightDefault")
+        self.top_view.setToolTip(tr("On for new links, and for the open link when you change it here. "
+                                    "Each link can also be set on the Layers tab."))
+        self.top_view.setChecked(settings.draw_by_height())
+        drawing.addWidget(self.top_view)
+
+        def top_view_changed(on):
+            settings.set_draw_by_height(on)
+            controller.draw_by_height_default = on
+            if controller.state.link is not LinkStatus.NONE:
+                controller.set_draw_by_height(on)
+
+        self.top_view.clicked.connect(top_view_changed)
+
+        live = section(tr("Live sync"))
         form = QFormLayout()
         self.settle = QDoubleSpinBox()
         self.settle.setObjectName("settleSeconds")
@@ -266,29 +321,158 @@ class SettingsTab(QWidget):
         self.settle.setSingleStep(0.1)
         self.settle.setSuffix(tr(" s"))
         self.settle.setValue(settings.settle_seconds())
-        form.addRow(tr("Live sync waits for quiet:"), self.settle)
-        self.level = QComboBox()
-        self.level.setObjectName("logLevel")
-        self.level.addItems(["INFO", "DEBUG", "WARNING"])
-        self.level.setCurrentText(settings.log_level())
-        form.addRow(tr("Log detail:"), self.level)
-        layout.addLayout(form)
+        self.settle.setToolTip(tr("How long Rhino and QGIS stay quiet before a change is carried over. "
+                                  "Lower is quicker; higher groups many small edits into one."))
+        form.addRow(tr("Wait for quiet:"), self.settle)
+        live.addLayout(form)
 
         def settle_changed(value):
             settings.set_settle_seconds(value)
             controller.set_settle_seconds(value)
 
+        self.settle.valueChanged.connect(settle_changed)
+        controller.set_settle_seconds(self.settle.value())
+
+        if host is not None:
+            self._build_updates(section(tr("Updates")))
+
+        trouble = section(tr("If something goes wrong"))
+        form = QFormLayout()
+        self.level = QComboBox()
+        self.level.setObjectName("logLevel")
+        self.level.addItems(["INFO", "DEBUG", "WARNING"])
+        self.level.setCurrentText(settings.log_level())
+        form.addRow(tr("Log detail:"), self.level)
+        trouble.addLayout(form)
+
         def level_changed(name):
             settings.set_log_level(name)
             logging.getLogger("rhino_inside_qgis").setLevel(name)
 
-        self.settle.valueChanged.connect(settle_changed)
         self.level.currentTextChanged.connect(level_changed)
-        controller.set_settle_seconds(self.settle.value())
-
-        layout.addWidget(_button("openLogs", tr("Open log folder"), lambda: QDesktopServices.openUrl(
+        trouble.addWidget(_button("openLogs", tr("Open log folder"), lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(os.path.dirname(log_file())))))
         layout.addStretch()
+
+    # -- updates -----------------------------------------------------------------
+    def _build_updates(self, layout):
+        checker = self._host.update_checker()
+        self.version_label = QLabel(tr("Version {0}").format(checker.current or "?"))
+        self.version_label.setObjectName("versionLabel")
+        layout.addWidget(self.version_label)
+        self.update_button = QPushButton(tr("Update available"))
+        self.update_button.setObjectName("updateAvailable")
+        self.update_button.setStyleSheet("QPushButton { background: #43812f; color: white; font-weight: 600; padding: 6px 12px; }"
+                                         "QPushButton:disabled { background: #9aa59d; }")
+        self.update_button.clicked.connect(lambda _c=False: self._update_clicked())
+        self.update_button.hide()
+        layout.addWidget(self.update_button)
+        self.update_status = QLabel("")
+        self.update_status.setObjectName("updateStatus")
+        self.update_status.setWordWrap(True)
+        layout.addWidget(self.update_status)
+        row = QHBoxLayout()
+        self.check_button = _button("checkUpdates", tr("Check for updates"), lambda: self.check_now(True))
+        self.auto_updates = QCheckBox(tr("Check once a day (asks github.com; sends nothing about you)"))
+        self.auto_updates.setObjectName("autoUpdates")
+        self.auto_updates.setChecked(self._settings.check_updates())
+        self.auto_updates.toggled.connect(self._settings.set_check_updates)
+        row.addWidget(self.check_button)
+        row.addWidget(self.auto_updates, 1)
+        layout.addLayout(row)
+        if checker.release is not None:
+            self._offer(checker.release)
+        # a few seconds after start, so that opening QGIS is never slowed down
+        QTimer.singleShot(5000, self._automatic_check)
+
+    def _automatic_check(self):
+        if self._settings.check_updates() and self._host.update_checker().due():
+            self.check_now(False)
+
+    def check_now(self, announce):
+        checker = self._host.update_checker()
+        if self._busy or checker.running:
+            if announce:  # the automatic look is still under way: say what it finds
+                self._announce = True
+                self.update_status.setText(tr("Looking for a newer version\u2026"))
+            return
+        self._busy = True
+        self.check_button.setEnabled(False)
+        if announce:
+            self.update_status.setText(tr("Looking for a newer version\u2026"))
+
+        def done(ok, result):
+            self._busy = False
+            self.check_button.setEnabled(True)
+            say = announce or self._announce
+            self._announce = False
+            if ok and result is not None:
+                self._offer(result)
+            elif say:
+                self.update_status.setText(tr("You have the newest version, or GitHub cannot be reached right now."))
+
+        self._jobs.append(_Background(checker.run, done))
+
+    def _offer(self, release):
+        self._release = release
+        self.update_button.setText(tr("Update available: {0}").format(release.version))
+        self.update_button.setEnabled(True)
+        self.update_button.show()
+        first = next((line.strip() for line in release.notes.splitlines() if line.strip()), "")
+        self.update_status.setText(first[:200])
+
+    def _update_clicked(self):
+        release = self._release
+        if release is None or self._busy:
+            return
+        if not self._ready:
+            size = release.size / (1024 * 1024)
+            ask = QMessageBox.question(self, tr("Update"), tr(
+                "Version {0} will be downloaded ({1:.1f} MB) and checked against GitHub's checksum.\n\n"
+                "QGIS and Rhino have to close for it to be installed. Continue?").format(release.version, size))
+            if ask != QMessageBox.Yes:
+                return
+            self._busy = True
+            self.update_button.setEnabled(False)
+            progress = {"done": 0}
+
+            def work():
+                return updater.download(release, progress=lambda done, total: progress.update(done=done))
+
+            ticker = QTimer(self)
+            ticker.timeout.connect(lambda: self.update_status.setText(
+                tr("Downloading {0:.1f} of {1:.1f} MB\u2026").format(progress["done"] / 1048576, release.size / 1048576)))
+            ticker.start(300)
+
+            def done(ok, result):
+                ticker.stop()
+                self._busy = False
+                self.update_button.setEnabled(True)
+                if not ok:
+                    self.update_status.setText(str(result))
+                    return
+                self._ready = result
+                self.update_status.setText(tr("Downloaded and checked. Click again to install."))
+                self._install()
+
+            self._jobs.append(_Background(work, done))
+            return
+        self._install()
+
+    def _install(self):
+        ask = QMessageBox.question(self, tr("Update"), tr(
+            "Setup will start and wait until QGIS and Rhino have closed. QGIS closes now and asks about unsaved "
+            "work first. Install the update?"))
+        if ask != QMessageBox.Yes:
+            self.update_status.setText(tr("Downloaded and checked. Click the button when you want to install."))
+            return
+        try:
+            updater.launch_setup(self._ready, os.getpid())
+        except OSError as error:
+            self.update_status.setText(tr("Could not start setup: {0}").format(error))
+            return
+        self.update_status.setText(tr("Setup is waiting for QGIS and Rhino to close."))
+        self._host.close_qgis()
 
 
 class HistoryDialog(QDialog):

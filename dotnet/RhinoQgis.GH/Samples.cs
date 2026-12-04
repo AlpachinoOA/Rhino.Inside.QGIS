@@ -6,6 +6,8 @@ using System.Windows.Forms;
 using Grasshopper;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Special;
+using Grasshopper.Kernel.Parameters;
+using RhinoQgis;
 
 namespace RhinoQgis.GH
 {
@@ -127,6 +129,82 @@ namespace RhinoQgis.GH
 
         public IGH_Component Component<T>(float x, float y) where T : GH_Component, new() => Add(new T(), x, y);
 
+        /// <summary>The first linked layer that holds one of these kinds (empty: any), or "".</summary>
+        public static string FirstLayer(params string[] families)
+        {
+            try
+            {
+                var reply = Bridge.Call("gh", new { call = "layers", args = new { } });
+                if (!reply.Ok) return "";
+                foreach (var layer in reply.Data.GetProperty("result").EnumerateArray())
+                {
+                    var family = layer.GetProperty("family").GetString() ?? "";
+                    if (families.Length == 0 || families.Contains(family)) return layer.GetProperty("table").GetString() ?? "";
+                }
+            }
+            catch (Exception) { }
+            return "";
+        }
+
+        /// <summary>A layer-name panel already holding the name of a linked layer, so the sample works at once.</summary>
+        public GH_Panel LayerPanel(float x, float y, params string[] families)
+        {
+            var name = FirstLayer(families);
+            return Panel(name.Length > 0 ? name : "Type a layer name here", "Layer", x, y);
+        }
+
+        /// <summary>A key-name panel holding the first key the chosen layer really has (else a hint).</summary>
+        public GH_Panel KeyPanel(string title, float x, float y, GH_Panel layer)
+        {
+            var found = "";
+            try
+            {
+                var reply = Bridge.Call("gh", new { call = "attribute_list", args = new { } });
+                if (reply.Ok)
+                    foreach (var row in reply.Data.GetProperty("result").GetProperty("rows").EnumerateArray())
+                    {
+                        var key = row.GetProperty("key").GetString() ?? "";
+                        if (row.GetProperty("table").GetString() == layer.UserText && row.GetProperty("status").GetString() == "active"
+                            && key.Length > 0 && !key.StartsWith("rq_")) { found = key; break; }
+                    }
+            }
+            catch (Exception) { }
+            return Panel(found.Length > 0 ? found : "name_of_a_key", title, x, y);
+        }
+
+        public GH_NumberSlider Slider(string name, double low, double value, double high, float x, float y)
+        {
+            var slider = new GH_NumberSlider { NickName = name };
+            slider.CreateAttributes();
+            slider.SetInitCode(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} < {1} < {2}", low, value, high));
+            Add(slider, x, y);
+            slider.Attributes.Bounds = new RectangleF(_origin.X + x, _origin.Y + y, 180, 20);
+            return slider;
+        }
+
+        /// <summary>A component that ships with Grasshopper, by name; null when this Grasshopper has none.</summary>
+        public IGH_Component? Native(string name, float x, float y)
+        {
+            var proxy = Instances.ComponentServer.ObjectProxies.FirstOrDefault(p =>
+                p.Desc.Name == name && p.Kind == GH_ObjectType.CompiledObject && !p.Obsolete);
+            return proxy?.CreateInstance() is IGH_Component made ? Add(made, x, y) : null;
+        }
+
+        /// <summary>A coloured box around parts of a sample, named for the step they stand for.</summary>
+        public void Step(string name, Color colour, params IGH_DocumentObject?[] parts)
+        {
+            var members = parts.Where(p => p != null).Select(p => p!).ToList();
+            if (members.Count == 0) return;
+            var group = new GH_Group { NickName = name, Colour = colour };
+            group.CreateAttributes();
+            foreach (var item in members) group.AddObject(item.InstanceGuid);
+            _document.AddObject(group, false);
+            _made.Add(group);
+        }
+
+        public static readonly Color Read = Color.FromArgb(70, 70, 140, 220), Change = Color.FromArgb(70, 240, 170, 60),
+            Write = Color.FromArgb(70, 90, 190, 110);
+
         public static IGH_Param In(IGH_Component component, int index) => component.Params.Input[index];
         public static IGH_Param Out(IGH_Component component, int index) => component.Params.Output[index];
 
@@ -165,15 +243,33 @@ namespace RhinoQgis.GH
                     var layers = c.Component<QueryLayers>(430, 190);
                     c.Show(SampleCanvas.Out(info, 0), "Coordinate system", 560, 0);
                     c.Show(SampleCanvas.Out(layers, 0), "Layers", 560, 150);
+                    c.Step("1 What the link is", SampleCanvas.Read, info, layers);
+                    // a Rhino position, moved to the map and back: the same two components the geometry uses
+                    var x = c.Slider("X", -500, 0, 500, 370, 320);
+                    var y = c.Slider("Y", -500, 0, 500, 370, 345);
+                    var z = c.Slider("Z", -50, 0, 50, 370, 370);
+                    var point = c.Native("Construct Point", 600, 330);
+                    var toMap = c.Component<ModelToMap>(800, 340);
+                    if (point != null)
+                    {
+                        SampleCanvas.Wire(x, point, 0);
+                        SampleCanvas.Wire(y, point, 1);
+                        SampleCanvas.Wire(z, point, 2);
+                        SampleCanvas.Wire(SampleCanvas.Out(point, 0), toMap, 0);
+                        c.Show(SampleCanvas.Out(toMap, 0), "Map position", 980, 320);
+                    }
+                    c.Step("2 A Rhino position on the map", SampleCanvas.Change, x, y, z, point, toMap);
                 }),
             Of("1 · Start here", "Features and their values",
                 "Query Features reads shapes and key-values of one layer. Put a layer name in the panel. "
                 + "Right-click the component and tick 'Update on change' to follow edits made in QGIS or Rhino.", c =>
                 {
-                    var name = c.Panel(LayerHint, "Layer", 370, 60);
+                    var name = c.LayerPanel(370, 60);
                     var query = c.Component<QueryFeatures>(610, 80);
                     SampleCanvas.Wire(name, query, 0);
-                    c.Show(SampleCanvas.Out(query, 3), "Values", 760, 40);
+                    c.Show(SampleCanvas.Out(query, 2), "Keys", 760, 40);
+                    c.Show(SampleCanvas.Out(query, 3), "Values", 760, 170);
+                    c.Step("Read a layer", SampleCanvas.Read, name, query);
                 }),
             Of("1 · Start here", "Reference QGIS objects",
                 "1  Select features on the map, on any linked layer.\n2  Double-click QGIS Reference: the definition "
@@ -189,7 +285,7 @@ namespace RhinoQgis.GH
                 + "while the link is live. Changes made in QGIS (also by the field calculator) appear in the table.",
                 c =>
                 {
-                    var name = c.Panel(LayerHint, "Layer", 370, 60);
+                    var name = c.LayerPanel(370, 60);
                     var table = c.Component<LiveTable>(620, 90);
                     SampleCanvas.Wire(name, table, 0);
                 }),
@@ -198,26 +294,39 @@ namespace RhinoQgis.GH
                 + "writes them to another key. Only changed cells are written, and only while Apply is on.\n\n"
                 + "1 Layer name  2 Key to read  3 Key to write  4 Switch Apply on.", c =>
                 {
-                    var name = c.Panel(LayerHint, "Layer", 370, 40);
-                    var read = c.Panel("name_of_a_key", "Read key", 370, 100);
+                    var name = c.LayerPanel(370, 40);
+                    var read = c.KeyPanel("Read key", 370, 100, name);
                     var write = c.Panel("result", "Write key", 370, 160);
                     var table = c.Component<AttributeTable>(620, 90);
                     SampleCanvas.Wire(name, table, 0);
                     SampleCanvas.Wire(read, table, 1);
-                    var apply = c.Toggle("Apply", 700, 220);
-                    var writer = c.Component<WriteAttributeTable>(900, 120);
+                    var apply = c.Toggle("Apply", 1010, 260);
+                    var writer = c.Component<WriteAttributeTable>(1160, 120);
                     SampleCanvas.Wire(name, writer, 0);
                     SampleCanvas.Wire(SampleCanvas.Out(table, 0), writer, 1);
                     SampleCanvas.Wire(write, writer, 2);
-                    SampleCanvas.Wire(SampleCanvas.Out(table, 2), writer, 3);
+                    // the middle step: any components will do. Here every value is multiplied by a factor.
+                    var factor = c.Slider("Factor", 0, 3.2, 10, 780, 230);
+                    var times = c.Native("Multiplication", 800, 140);
+                    if (times != null)
+                    {
+                        SampleCanvas.Wire(SampleCanvas.Out(table, 2), times, 0);
+                        SampleCanvas.Wire(factor, times, 1);
+                        SampleCanvas.Wire(SampleCanvas.Out(times, 0), writer, 3);
+                        c.Show(SampleCanvas.Out(times, 0), "New values", 960, 20);
+                    }
+                    else SampleCanvas.Wire(SampleCanvas.Out(table, 2), writer, 3);
                     SampleCanvas.Wire(apply, writer, 4);
+                    c.Step("1 Read", SampleCanvas.Read, name, read, table);
+                    c.Step("2 Change", SampleCanvas.Change, factor, times);
+                    c.Step("3 Write", SampleCanvas.Write, write, apply, writer);
                 }),
             Of("2 · Attributes", "Field calculator",
                 "Double-click Live Table, then press 'Field calculator'.\n"
                 + "Choose where the result goes (or a new column), type a QGIS expression such as \"floors\" * 3.2, "
                 + "press Preview to check it, then OK. Select rows first to calculate only those.", c =>
                 {
-                    var name = c.Panel(LayerHint, "Layer", 370, 60);
+                    var name = c.LayerPanel(370, 60);
                     var table = c.Component<LiveTable>(620, 90);
                     SampleCanvas.Wire(name, table, 0);
                 }),
@@ -226,7 +335,7 @@ namespace RhinoQgis.GH
                 + "at once. Add sliders or panels to the other inputs (line type, hatch, point shape, opacity). "
                 + "Only the look changes, never the data.", c =>
                 {
-                    var name = c.Panel(LayerHint, "Layer", 370, 40);
+                    var name = c.LayerPanel(370, 40);
                     var fill = c.Swatch("Fill", System.Drawing.Color.FromArgb(200, 240, 160, 60), 400, 100);
                     var line = c.Swatch("Outline", System.Drawing.Color.FromArgb(255, 90, 50, 20), 400, 135);
                     var width = c.Panel("0.4", "Width", 370, 170);
@@ -244,8 +353,8 @@ namespace RhinoQgis.GH
                 + "shade a numeric key in steps. Switch Apply on. Labels and 3D height work the same way with the two "
                 + "components below.", c =>
                 {
-                    var name = c.Panel(LayerHint, "Layer", 370, 40);
-                    var key = c.Panel("name_of_a_key", "Key", 370, 100);
+                    var name = c.LayerPanel(370, 40);
+                    var key = c.KeyPanel("Key", 370, 100, name);
                     var classes = c.Panel("0", "Classes", 370, 160);
                     var apply = c.Toggle("Apply", 400, 230);
                     var colour = c.Component<ColourByValue>(640, 90);
@@ -264,18 +373,31 @@ namespace RhinoQgis.GH
                 + "a linked layer that holds that kind of shape, then switch Apply on. Re-running updates the same "
                 + "features instead of adding copies.", c =>
                 {
-                    var name = c.Panel(LayerHint, "Layer", 370, 40);
+                    var name = c.LayerPanel(370, 40, "point");
                     var apply = c.Toggle("Apply", 400, 160);
-                    var add = c.Component<AddFeatures>(620, 100);
+                    var spacing = c.Slider("Spacing", 1, 10, 100, 370, 260);
+                    var count = c.Slider("Count", 1, 5, 30, 370, 285);
+                    var series = c.Native("Series", 620, 250);
+                    var point = c.Native("Construct Point", 800, 250);
+                    var add = c.Component<AddFeatures>(1000, 100);
                     SampleCanvas.Wire(name, add, 0);
                     SampleCanvas.Wire(apply, add, 5);
-                    c.Show(SampleCanvas.Out(add, 1), "Report", 780, 60);
+                    if (series != null && point != null)
+                    {
+                        SampleCanvas.Wire(spacing, series, 1);
+                        SampleCanvas.Wire(count, series, 2);
+                        SampleCanvas.Wire(SampleCanvas.Out(series, 0), point, 0);
+                        SampleCanvas.Wire(SampleCanvas.Out(point, 0), add, 1);
+                    }
+                    c.Show(SampleCanvas.Out(add, 1), "Report", 1160, 60);
+                    c.Step("1 Make points", SampleCanvas.Change, spacing, count, series, point);
+                    c.Step("2 Add to the layer", SampleCanvas.Write, name, apply, add);
                 }),
             Of("3 · Geometry", "Filter and select",
                 "Reads a layer, keeps the features inside the area QGIS shows, and selects them in QGIS when Run "
                 + "turns on.", c =>
                 {
-                    var name = c.Panel(LayerHint, "Layer", 370, 40);
+                    var name = c.LayerPanel(370, 40);
                     var query = c.Component<QueryFeatures>(580, 60);
                     SampleCanvas.Wire(name, query, 0);
                     var extent = c.Component<ActiveExtent>(580, 190);

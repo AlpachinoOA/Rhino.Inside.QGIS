@@ -18,7 +18,7 @@ class VersionTests(unittest.TestCase):
                  for path in (ROOT / "dotnet").glob("*/*.csproj")}
         common = (ROOT / "dotnet" / "RhinoQgis.GH" / "Common.cs").read_text(encoding="utf-8")
         found["QgisInfo"] = re.search(r'Version => "(.*?)"', common).group(1)
-        self.assertEqual(len(found), 3)
+        self.assertEqual(len(found), 4)  # three projects and the Grasshopper version string
         self.assertEqual(set(found.values()), {expected}, found)
 
     def test_only_untested_versions_are_reported(self):

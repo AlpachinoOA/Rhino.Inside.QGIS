@@ -1,6 +1,6 @@
 # 01 Requirements
 
-Priority: **M** must (v1.0), **S** should (v1.0 if feasible), **L** later. `Mx` is the delivering [milestone](07-MILESTONES.md).
+Priority: **M** must (v1.0), **S** should (v1.0 if feasible), **L** later. `Mx` is the delivering milestone.
 
 ## Hosting
 | ID | P | Requirement | Mx |

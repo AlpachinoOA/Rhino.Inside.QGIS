@@ -33,7 +33,9 @@ namespace RhinoQgisSetup
 {
     internal sealed class Options
     {
-        public bool Silent, Uninstall, AllowDowngrade, Force, NoRegistry, IgnoreRunning;
+        public bool Silent, Uninstall, AllowDowngrade, Force, NoRegistry, IgnoreRunning, NoUpdateCheck, CheckUpdate;
+        public string UpdateUrl = Updates.LatestRelease, FetchUpdate, CurrentVersion = Product.Version;
+        public int WaitForPid;
         public bool InstallQgis = true, InstallRhino = true, Enable = true, RemoveOld, Clean;
         public string PackagesDir, GrasshopperLibraries;
         public string ProfilesRoot, InstallDir, StartMenu, Yak, RegistryRoot = "", Log, Screenshot;
@@ -51,6 +53,12 @@ namespace RhinoQgisSetup
                 switch (name)
                 {
                     case "/silent": o.Silent = true; break;
+                    case "/no-update-check": o.NoUpdateCheck = true; break;
+                    case "/check-update": o.CheckUpdate = true; break;  // tests: look, report, leave
+                    case "/fetch-update": o.FetchUpdate = value; break;  // tests: look, download into this folder, report
+                    case "/update-url": o.UpdateUrl = value; break;  // tests: a loopback address is allowed here only
+                    case "/current-version": o.CurrentVersion = value; break;  // tests
+                    case "/wait-for-pid": o.WaitForPid = int.Parse(value); break;  // the plugin's update: wait for QGIS to end
                     case "/uninstall": o.Uninstall = true; break;
                     case "/allow-downgrade": o.AllowDowngrade = true; break;
                     case "/force": o.Force = true; break;
@@ -84,7 +92,7 @@ namespace RhinoQgisSetup
                     @"Programs\" + Product.Name);
             if (o.StartMenu == null)
                 o.StartMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Product.Name);
-            if (o.Yak == null) o.Yak = Path.Combine(Detection.ProgramFiles(), @"Rhino 8\System\Yak.exe");
+            if (o.Yak == null) o.Yak = Path.Combine(Detection.RhinoSystem(), "Yak.exe");
             return o;
         }
     }
@@ -100,6 +108,26 @@ namespace RhinoQgisSetup
         {
             return Environment.GetEnvironmentVariable("ProgramW6432")
                 ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        }
+
+        /// <summary>The System folder of Rhino 8: where Rhino's own setup recorded it (it can be on another
+        /// drive), else the usual place.</summary>
+        public static string RhinoSystem()
+        {
+            foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+            {
+                try
+                {
+                    using (var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+                    using (var key = root.OpenSubKey(@"SOFTWARE\McNeel\Rhinoceros\8.0\Install"))
+                    {
+                        var path = key == null ? null : key.GetValue("Path") as string;
+                        if (!string.IsNullOrEmpty(path) && File.Exists(Path.Combine(path, "Rhino.exe"))) return path;
+                    }
+                }
+                catch (Exception) { }
+            }
+            return Path.Combine(ProgramFiles(), @"Rhino 8\System");
         }
 
         public static Detection Run()
@@ -121,7 +149,7 @@ namespace RhinoQgisSetup
             else if (!d.Qgis.Contains(Product.TestedQgis))
                 d.Warnings.Add("Tested with QGIS " + Product.TestedQgis + "; found " + string.Join(", ", d.Qgis.ToArray()) + ".");
 
-            var exe = Path.Combine(ProgramFiles(), @"Rhino 8\System\Rhino.exe");
+            var exe = Path.Combine(RhinoSystem(), "Rhino.exe");
             if (File.Exists(exe))
             {
                 var info = FileVersionInfo.GetVersionInfo(exe);
@@ -695,6 +723,9 @@ namespace RhinoQgisSetup
         private int _page;
         private bool _busy;
         private string _failure = "";
+        private NewerRelease _update;
+        private bool _downloading;
+        private System.Windows.Forms.Timer _waiter;
 
         // pages: install 0 welcome, 1 components, 2 ready, 3 working, 4 finished
         public Wizard(Options options)
@@ -725,6 +756,75 @@ namespace RhinoQgisSetup
             FormClosing += (s, e) => { if (_busy) e.Cancel = true; };  // never stop half way
             BuildChoices();
             Show_(options.Page);
+            if (!options.Uninstall && !options.NoUpdateCheck) LookForUpdate();
+            if (options.WaitForPid > 0) WaitForQgis();
+        }
+
+        /// <summary>Asks GitHub in the background; the Welcome page shows a banner when something newer is there.</summary>
+        private void LookForUpdate()
+        {
+            var worker = new BackgroundWorker();
+            worker.DoWork += (s, e) => e.Result = Updates.Check(_options.CurrentVersion, _options.UpdateUrl, IsTestAddress());
+            worker.RunWorkerCompleted += (s, e) =>
+            {
+                if (e.Error != null || e.Cancelled) return;
+                _update = e.Result as NewerRelease;
+                if (_update != null && _page == 0 && !_busy) Show_(0);
+            };
+            worker.RunWorkerAsync();
+        }
+
+        private bool IsTestAddress()
+        {
+            return _options.UpdateUrl != Updates.LatestRelease;
+        }
+
+        /// <summary>Started by the plugin's update button: setup opens at once and goes on when QGIS has ended.</summary>
+        private void WaitForQgis()
+        {
+            _waiter = new System.Windows.Forms.Timer { Interval = 700 };
+            _waiter.Tick += (s, e) =>
+            {
+                var open = false;
+                try { open = !Process.GetProcessById(_options.WaitForPid).HasExited; }
+                catch (ArgumentException) { }
+                if (open) return;
+                _waiter.Stop();
+                _options.WaitForPid = 0;
+                if (_page == 0 && !_busy) Show_(0);
+            };
+            _waiter.Start();
+        }
+
+        private void DownloadUpdate()
+        {
+            if (_update == null || _downloading) return;
+            _downloading = true;
+            var release = _update;
+            var folder = Path.Combine(Path.GetTempPath(), "rhino-inside-qgis-setup-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Heading("Downloading " + release.Version, "Checked against GitHub's checksum before it is used");
+            _body.Controls.Clear();
+            _back.Enabled = _next.Enabled = _cancel.Enabled = false;
+            var status = Words("Downloading\u2026", 40, 30);
+            _busy = true;
+            var worker = new BackgroundWorker { WorkerReportsProgress = true };
+            worker.DoWork += (s, e) => e.Result = Updates.Download(release, folder, IsTestAddress(), done => worker.ReportProgress((int)(done * 100 / release.Size)));
+            worker.ProgressChanged += (s, e) => status.Text = "Downloading\u2026 " + e.ProgressPercentage + " %";
+            worker.RunWorkerCompleted += (s, e) =>
+            {
+                _busy = false;
+                _downloading = false;
+                if (e.Error != null)
+                {
+                    _update = null;
+                    Show_(0);
+                    Ask("The newer version could not be used: " + e.Error.Message + "\r\nThis version is still available to install.");
+                    return;
+                }
+                Process.Start(new ProcessStartInfo((string)e.Result, "/no-update-check") { UseShellExecute = true });
+                Close();
+            };
+            worker.RunWorkerAsync();
         }
 
         private void BuildChoices()
@@ -800,8 +900,27 @@ namespace RhinoQgisSetup
                     _found.Qgis.Count > 0 ? string.Join(", ", _found.Qgis.ToArray()) : "not found");
                 Requirement(card, 44, _found.Rhino.Length > 0 && _found.RhinoProblem.Length == 0, "Rhino",
                     _found.Rhino.Length > 0 ? _found.Rhino : "not found");
+                var top = 140;
+                if (_update != null)
+                {
+                    var banner = new Panel { Left = 30, Top = top, Width = 490, Height = 80, BackColor = Theme.Card };
+                    banner.Controls.Add(new Label { Left = 14, Top = 10, Width = 460, Height = 22, UseMnemonic = false,
+                        Text = "Version " + _update.Version + " is available (this setup is " + Product.Version + ").",
+                        Font = new Font("Segoe UI Semibold", 10f), ForeColor = Theme.Ink });
+                    var fetch = Theme.Button("Download " + _update.Version + " and install that instead", true, 0);
+                    fetch.Left = 14; fetch.Top = 40; fetch.Width = 330; fetch.Height = 30;
+                    fetch.Click += (s, e) => DownloadUpdate();
+                    banner.Controls.Add(fetch);
+                    _body.Controls.Add(banner);
+                    top += 88;
+                }
+                if (_options.WaitForPid > 0)
+                {
+                    Words("Waiting for QGIS to close\u2026 Setup goes on by itself.", top, 24).ForeColor = Theme.Muted;
+                    top += 28;
+                }
                 var notes = _found.Warnings.Concat(new[] { _found.QgisProblem, _found.RhinoProblem }.Where(p => p.Length > 0)).ToArray();
-                Words(string.Join("\r\n", notes), 140, 90).ForeColor = Color.Firebrick;
+                Words(string.Join("\r\n", notes), top, 60).ForeColor = Color.Firebrick;
                 var old = OldCopies.Find(_options);
                 if (old.Count > 0)
                 {
@@ -811,7 +930,7 @@ namespace RhinoQgisSetup
                     remove.Click += (s, e) => RemoveOld(old);
                     Place(remove, 30, 298);
                 }
-                _next.Enabled = _options.Force || _found.QgisProblem.Length == 0 || _found.RhinoProblem.Length == 0;
+                _next.Enabled = _options.WaitForPid == 0 && (_options.Force || _found.QgisProblem.Length == 0 || _found.RhinoProblem.Length == 0);
             }
             else if (page == 1)
             {
@@ -1067,6 +1186,19 @@ namespace RhinoQgisSetup
     internal static class Program
     {
         /// <summary>Exit codes: 0 done, 1 failed, 2 unsupported machine, 3 QGIS or Rhino running, 4 bad switches.</summary>
+        /// <summary>For tests: 0 a newer release was found (and downloaded and verified when asked), 5 none, 6 unusable.</summary>
+        private static int UpdateProbe(Options options)
+        {
+            Action<string> say = line => { if (options.Log != null) File.AppendAllText(options.Log, line + Environment.NewLine, Encoding.UTF8); };
+            var local = options.UpdateUrl != Updates.LatestRelease;
+            var release = Updates.Check(options.CurrentVersion, options.UpdateUrl, local);
+            if (release == null) { say("no newer version"); return 5; }
+            say("newer " + release.Version);
+            if (options.FetchUpdate == null) return 0;
+            try { say("saved " + Updates.Download(release, options.FetchUpdate, local, null)); return 0; }
+            catch (Exception error) { say("refused: " + error.Message); return 6; }
+        }
+
         [STAThread]
         private static int Main(string[] args)
         {
@@ -1078,6 +1210,8 @@ namespace RhinoQgisSetup
                     MessageBox.Show(error.Message, Product.Name);
                 return 4;
             }
+            if (options.CheckUpdate || options.FetchUpdate != null)
+                return UpdateProbe(options);
             if (!options.Silent)
             {
                 Application.EnableVisualStyles();

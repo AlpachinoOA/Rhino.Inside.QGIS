@@ -24,7 +24,11 @@ MINIMUM_RHINO = "8.12"
 YAK = pathlib.Path(os.environ.get("ProgramW6432", r"C:\Program Files")) / "Rhino 8" / "System" / "Yak.exe"
 # our own binaries only: Rhino's assemblies are never shipped
 PACKAGE_FILES = ("RhinoQgis.Rhino.rhp", "RhinoQgis.Rhino.deps.json", "RhinoQgis.Rhino.runtimeconfig.json",
-                 "RhinoQgis.GH.gha")
+                 "RhinoQgis.GH.gha",
+                 # map files in and out of Rhino with no QGIS (RQImportGis, RQExportGis): PROJ for conversions,
+                 # SQLite for GeoPackage, and Microsoft's host for the mixed native/.NET PROJ assembly
+                 "RhinoQgis.Gis.dll", "SharpProj.dll", "ijwhost.dll", "proj.db", "proj.ini", "Microsoft.Data.Sqlite.dll",
+                 "SQLitePCLRaw.core.dll", "SQLitePCLRaw.batteries_v2.dll", "SQLitePCLRaw.provider.e_sqlite3.dll", "e_sqlite3.dll")
 
 
 PACKAGE_FOLDER = "net7.0"
@@ -140,7 +144,7 @@ def main():
         command = [str(compiler), "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/utf8output",
                    f"/out:{target}", f"/win32manifest:{ROOT / 'installer' / 'app.manifest'}", f"/win32icon:{icon}",
                    f"/resource:{package},payload.zip", f"/resource:{yak},package.yak",
-                   *(f"/reference:{r}" for r in references), str(ROOT / "installer" / "Setup.cs"), str(product)]
+                   *(f"/reference:{r}" for r in references), str(ROOT / "installer" / "Setup.cs"), str(ROOT / "installer" / "Updates.cs"), str(product)]
         done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
         print(done.stdout.strip())
         if done.returncode:

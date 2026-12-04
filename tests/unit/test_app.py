@@ -138,12 +138,25 @@ class PreflightTests(unittest.TestCase):
             vendor = preflight.find_vendor(plugin)
             self.assertEqual(vendor, os.path.join(plugin, "vendor"))
             open(os.path.join(root, "RhinoCommon.dll"), "w").close()
-            checks = preflight.run_preflight(root, vendor, "win32", True, {})
+            checks = preflight.run_preflight(root, vendor, "win32", True, {}, python=(3, 12), rhino_version=(8, 32, 26160, 13001))
             preflight.require(checks)
             self.assertTrue(all(c.ok for c in checks))
 
+    def test_other_python_and_old_rhino_are_refused_with_their_own_codes(self):
+        with tempfile.TemporaryDirectory() as root:
+            open(os.path.join(root, "RhinoCommon.dll"), "w").close()
+            for kwargs, code in (({"python": (3, 9), "rhino_version": (8, 32, 0, 0)}, "E_PYTHON"),
+                                 ({"python": (3, 12), "rhino_version": (8, 11, 0, 0)}, "E_RHINO_VERSION")):
+                checks = preflight.run_preflight(root, "vendor", "win32", True, {}, **kwargs)
+                with self.assertRaises(HostError) as raised:
+                    preflight.require(checks)
+                self.assertEqual(raised.exception.code, code)
+            # a version that cannot be read is not a reason to refuse
+            checks = preflight.run_preflight(root, "vendor", "win32", True, {}, python=(3, 12), rhino_version=None)
+            self.assertTrue(all(c.ok for c in checks))
+
     def test_first_problem_is_raised_with_its_code(self):
-        checks = preflight.run_preflight(None, None, "win32", True, {"clr": 1})
+        checks = preflight.run_preflight(None, None, "win32", True, {"clr": 1}, python=(3, 12))
         with self.assertRaises(HostError) as raised:
             preflight.require(checks)
         self.assertEqual(raised.exception.code, "E_RHINO_PATH")

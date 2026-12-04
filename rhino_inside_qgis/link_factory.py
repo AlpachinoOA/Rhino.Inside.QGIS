@@ -53,6 +53,24 @@ class LinkFactory:
 
         return display.set_curve_accuracy(link, millimetres)
 
+    def publish_system(self, link):
+        """The document follows its link: the link's coordinate system and origin become the document's."""
+        from . import quick
+        from .qgis_adapter import crs as vcrs
+        from .rhino_adapter.side import active_document
+
+        settings = link.settings
+        horizontal = vcrs.horizontal(vcrs.from_text(settings.crs))
+        text = horizontal.authid() or vcrs.as_text(horizontal)
+        if text:
+            quick.remember_system(active_document(), text, settings.origin)
+
+    def document_system(self):
+        from . import quick
+        from .rhino_adapter.side import active_document
+
+        return quick.document_system(active_document())
+
     def quick_options(self):
         from . import quick
 

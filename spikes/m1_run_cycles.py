@@ -52,18 +52,18 @@ def main(cycles, profile, suite="m1"):
               "m10install": os.path.join("..", "tests", "e2e", "m10_install_gui.py"),
               "m10soak": os.path.join("..", "tests", "e2e", "m10_soak_gui.py")}[suite]
     archives = sorted(glob.glob(os.path.join(SPIKES, "..", "dist", "*.zip")), key=os.path.getmtime)
-    if running("qgis-ltr-bin.exe"):
+    if running("qgis-ltr-bin.exe") and not os.environ.get("RQ_PARALLEL"):  # tools/run_tests.py checks once, then runs several
         sys.exit("Close QGIS first.")
     os.makedirs(RESULTS, exist_ok=True)
     base = qgis_environment()
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     summary = []
     for number in range(1, cycles + 1):
-        out = os.path.join(RESULTS, f"cycle-{stamp}-{number:02d}.json")
+        out = os.path.join(RESULTS, f"cycle-{stamp}-{suite}-{number:02d}.json")  # the suite is in the name: several run at once
         # each m3 cycle installs into its own empty profile
         folder = os.path.join(profile, f"{stamp}-{number:02d}") if suite in ("m3", "m4", "m5", "m6", "m7", "m8", "m8plugin", "m9", "m10install", "m10soak", *gap_suites) else profile
         env = dict(base, RQ_ZIP=os.path.abspath(archives[-1]) if archives else "",
-                   RQ_REPO=os.path.dirname(SPIKES),
+                   RQ_REPO=os.path.dirname(SPIKES), RQ_NO_DIALOGS="1",
                    RQ_SPIKE=os.path.join(SPIKES, "m1_load.py"), RQ_CYCLE_OUT=out,
                    RQ_M2_AUTO="1" if suite == "m2" else "0",
                    RQ_BASEMAP="1" if number in (1, cycles) else "0")
@@ -100,7 +100,7 @@ def main(cycles, profile, suite="m1"):
     passed = sum(r["ok"] for r in summary)
     with open(os.path.join(RESULTS, f"summary-{suite}-{stamp}.json"), "w", encoding="utf-8") as handle:
         json.dump({"requested": cycles, "passed": passed, "cycles": summary}, handle, indent=2)
-    for path in glob.glob(os.path.join(RESULTS, f"cycle-{stamp}-*.json")):
+    for path in glob.glob(os.path.join(RESULTS, f"cycle-{stamp}-{suite}-*.json")):
         os.remove(path)  # contents are in the summary
     print(f"{passed}/{cycles} cycles passed; leftover QGIS: {running('qgis-ltr-bin.exe')}")
 

@@ -7,7 +7,7 @@
     <TargetExt>.gha</TargetExt>
     <AssemblyName>RhinoQgis.GH</AssemblyName>
     <RootNamespace>RhinoQgis.GH</RootNamespace>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <Title>Rhino.Inside QGIS Grasshopper</Title>
     <Description>Grasshopper components for the Rhino.Inside.QGIS live link.</Description>
     <Company>Rhino.Inside.QGIS developers</Company>
@@ -24,6 +24,9 @@
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
     <!-- the same bridge client as the Rhino panel -->
     <Compile Include="..\RhinoQgis.Rhino\Bridge.cs" Link="Bridge.cs" />
+    <!-- the document's coordinate system and Earth Anchor Point: the same source as the Rhino plug-in -->
+    <Compile Include="..\RhinoQgis.Rhino\GisProject.cs" Link="GisProject.cs" />
+    <ProjectReference Include="..\RhinoQgis.Gis\RhinoQgis.Gis.csproj" Private="false" />
   </ItemGroup>
   <!-- McNeel's reference packages: used to compile only, never copied or shipped. -->
   <ItemGroup>

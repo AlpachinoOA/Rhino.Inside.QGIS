@@ -16,7 +16,7 @@ import winreg
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-EXE = ROOT / "dist" / "RhinoInsideQGIS-Setup-0.2.1.exe"
+EXE = ROOT / "dist" / "RhinoInsideQGIS-Setup-0.3.0.exe"
 TEST_KEY = r"Software\RhinoInsideQgisSetupTest"
 APPS = TEST_KEY + r"\Software\Microsoft\Windows\CurrentVersion\Uninstall\RhinoInsideQGIS"
 OLD_PLUGIN = TEST_KEY + r"\Software\McNeel\Rhinoceros\8.0\Plug-Ins\d2c4b7a1-5e90-4c3e-8f21-9a6b1d7e40c8"
@@ -63,6 +63,88 @@ def hold_a_new_file(plugins, seconds, held):
             except OSError:
                 pass
         time.sleep(0.002)
+
+
+
+def update_checks(work):
+    """The setup program's own look for a newer release, against a local stand-in for GitHub."""
+    import hashlib
+    import http.server
+    import json
+
+    data = b"MZ" + b"a setup program" * 500
+    good = hashlib.sha256(data).hexdigest()
+    state = {"digest": good, "host": "PLACEHOLDER"}
+
+    def release(first_without_digest=False):
+        def asset(name, digest, url):
+            item = {"url": "https://api.github.com/x", "id": 1, "name": name, "label": None,
+                    "uploader": {"login": "someone", "id": 2, "site_admin": False}, "content_type": "application/octet-stream",
+                    "state": "uploaded", "size": len(data)}
+            if digest:
+                item["digest"] = "sha256:" + digest
+            item.update({"download_count": 0, "browser_download_url": url})
+            return item
+
+        base = f"http://127.0.0.1:{state['port']}/"
+        assets = [asset("RhinoInsideQGIS-Setup-0.9.0.exe", None if first_without_digest else state["digest"],
+                        state["host"] or base + "file.exe")]
+        if first_without_digest:  # a later asset has a digest: it must never be joined to the first one's name
+            assets.append(asset("notes.zip", good, base + "notes.zip"))
+        return json.dumps({"tag_name": "v0.9.0", "draft": False, "prerelease": False, "assets": assets})
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = (release(state.get("incomplete", False)).encode() if self.path.startswith("/latest") else data)
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    state["port"] = server.server_port
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/latest"
+    log, folder = work / "update.log", work / "fetched"
+
+    def probe(*extra):
+        log.unlink(missing_ok=True)
+        shutil.rmtree(folder, ignore_errors=True)
+        code = subprocess.run([str(EXE), f"/update-url={url}", f"/log={log}", *extra], timeout=60).returncode
+        return code, log.read_text("utf-8-sig") if log.exists() else ""
+
+    try:
+        state["host"] = ""
+        code, text = probe("/check-update", "/current-version=0.3.0")
+        check("a newer release is found", code == 0 and "newer 0.9.0" in text, f"{code} {text}")
+        code, text = probe("/check-update", "/current-version=0.9.0")
+        check("the same version is not an update", code == 5, f"{code} {text}")
+        code, text = probe("/check-update", "/current-version=0.10.0")
+        check("an older release is not an update", code == 5, f"{code} {text}")
+        code, text = probe(f"/fetch-update={folder}", "/current-version=0.3.0")
+        saved = folder / "RhinoInsideQGIS-Setup-0.9.0.exe"
+        check("the download is kept when its checksum matches", code == 0 and saved.read_bytes() == data, f"{code} {text}")
+        check("nothing else is left in the folder", sorted(p.name for p in folder.iterdir()) == [saved.name])
+        state["digest"] = "0" * 64
+        code, text = probe(f"/fetch-update={folder}", "/current-version=0.3.0")
+        check("a file that does not match is refused and removed", code == 6 and not any(folder.iterdir()) if folder.exists() else code == 6,
+              f"{code} {text}")
+        state["digest"] = good
+        state["host"] = "https://evil.example.com/RhinoInsideQGIS-Setup-0.9.0.exe"
+        code, text = probe("/check-update", "/current-version=0.3.0")
+        check("a foreign download address is never offered", code == 5, f"{code} {text}")
+        state["host"] = ""
+        state["incomplete"] = True
+        code, text = probe("/check-update", "/current-version=0.3.0")
+        check("an asset without a checksum is not joined to another asset's", code == 5, f"{code} {text}")
+        code = subprocess.run([str(EXE), "/update-url=http://127.0.0.1:9/none", f"/log={log}", "/check-update",
+                               "/current-version=0.3.0"], timeout=60).returncode
+        check("offline means no update, not an error", code == 5)
+    finally:
+        server.shutdown()
 
 
 def main(work):
@@ -112,7 +194,7 @@ def main(work):
             winreg.SetValueEx(key, "FileName", 0, winreg.REG_SZ, r"C:\somewhere\old.rhp")
 
         check("installs", run("/profiles=default,work") == 0, log.read_text("utf-8-sig") if log.exists() else "")
-        with zipfile.ZipFile(ROOT / "dist" / "rhino_inside_qgis-0.2.1.zip") as archive:
+        with zipfile.ZipFile(ROOT / "dist" / "rhino_inside_qgis-0.3.0.zip") as archive:
             wanted = {n.split("/", 1)[1]: archive.read(n) for n in archive.namelist() if not n.endswith("/")}
         for profile in ("default", "work"):
             got = {f.relative_to(plugin(profile)).as_posix(): f.read_bytes()
@@ -126,7 +208,7 @@ def main(work):
         recorded = calls.read_text().split("\n")
         check("Rhino's package tool: old copy removed, then the package installed",
               recorded[0].startswith("uninstall rhino-inside-qgis") and recorded[1].startswith("install ")
-              and recorded[1].strip().endswith("rhino-inside-qgis-0.2.1-rh8_12-win.yak"), str(recorded))
+              and recorded[1].strip().endswith("rhino-inside-qgis-0.3.0-rh8_12-win.yak"), str(recorded))
         with zipfile.ZipFile(work / "installed.yak") as archive:
             names = set(archive.namelist())
             same = all(archive.read("net7.0/" + n) == (ROOT / "dotnet" / "bin" / n).read_bytes()
@@ -144,7 +226,7 @@ def main(work):
               str(shortcuts))
         apps = key_values(APPS) or {}
         check("Settings, Apps entry", apps.get("DisplayName") == "Rhino.Inside.QGIS"
-              and apps.get("DisplayVersion") == "0.2.1" and "/uninstall" in apps.get("UninstallString", "")
+              and apps.get("DisplayVersion") == "0.3.0" and "/uninstall" in apps.get("UninstallString", "")
               and apps.get("EstimatedSize", 0) > 500, str(apps))
 
         (plugin("default") / "stale.txt").write_text("old")
@@ -152,7 +234,7 @@ def main(work):
               and not (plugin("default") / "stale.txt").exists())
         meta = plugin("work") / "metadata.txt"
         text = meta.read_text("utf-8")
-        meta.write_text(text.replace("version=0.2.1", "version=9.0.0"), "utf-8")
+        meta.write_text(text.replace("version=0.3.0", "version=9.0.0"), "utf-8")
         check("a downgrade is refused", run("/profiles=work") == 1 and "9.0.0" in meta.read_text("utf-8"))
         check("a downgrade works when asked for", run("/profiles=work", "/allow-downgrade") == 0)
 
@@ -244,7 +326,7 @@ def main(work):
         (plugin("default")).mkdir(parents=True)
         (plugin("default") / "metadata.txt").write_text("[general]\nname=Rhino.Inside QGIS\nversion=9.9.9\n")
         check("a clean install replaces even a newer old copy", run("/clean", "/profiles=default") == 0
-              and "version=0.2.1" in (plugin("default") / "metadata.txt").read_text("utf-8"))
+              and "version=0.3.0" in (plugin("default") / "metadata.txt").read_text("utf-8"))
         # a virus scanner reading a file just unpacked, for a moment and for longer than setup waits
         for seconds, label in ((2, "briefly"), (25, "for longer than setup waits")):
             held = []
@@ -261,6 +343,7 @@ def main(work):
         run("/profiles=default")
         check("the next run clears what was left behind",
               not [p for p in plugin("default").parent.iterdir() if p.name.startswith(".")])
+        update_checks(work)
         run("/uninstall")
     finally:
         delete_tree(TEST_KEY)

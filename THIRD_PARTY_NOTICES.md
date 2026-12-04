@@ -14,6 +14,20 @@ Bundled in the plugin ZIP under `rhino_inside_qgis/vendor/` (installed in `vendo
 | dnfile | 0.15.1 | MIT | yes |
 | pefile | 2024.8.26 | MIT | yes |
 
+## Bundled in the Rhino package (map files in and out of Rhino, no QGIS needed)
+Installed beside the Rhino plug-in, in `net7.0/`, and loaded only when `RQImportGis` or `RQExportGis` runs. Versions as built on 2026-12-04.
+
+| Component | Version | License | License text |
+|---|---|---|---|
+| SharpProj.Core (a .NET wrapper that contains PROJ) | 9.5001.295 | Apache-2.0 (NuGet metadata) | [Apache-2.0](licenses/Apache-2.0.txt) |
+| PROJ, inside SharpProj, with its `proj.db` and `proj.ini` (SharpProj package) | 9.5 | MIT | [PROJ COPYING](licenses/PROJ-COPYING.txt) |
+| Microsoft.Data.Sqlite.Core | 7.0.5 | MIT | [MIT](licenses/DotNet-MIT.txt) |
+| SQLitePCLRaw (core, batteries_v2, provider.e_sqlite3) | 2.1.4 | Apache-2.0 | [Apache-2.0](licenses/Apache-2.0.txt) |
+| SQLite (`e_sqlite3.dll`, from SQLitePCLRaw.lib.e_sqlite3) | 3.x | public domain | none required |
+| ijwhost.dll (Microsoft .NET host, from the Microsoft.NETCore.App.Host.win-x64 pack) | 7.0.20 | MIT | [MIT](licenses/DotNet-MIT.txt) |
+
+The text of each license was checked against the NuGet metadata and the project's own repository; the licenses of anything compiled into these binaries have not been audited further. Apache-2.0 and MIT code can be combined with GPL-3.0.
+
 Required on the user's machine and **never redistributed**: Rhino 8 with RhinoCommon (McNeel, proprietary), QGIS (GPL) with PyQt, .NET Desktop Runtime.
 
 ## Adapted source

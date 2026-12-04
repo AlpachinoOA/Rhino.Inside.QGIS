@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- .NET 7 like the Rhino plugin; reads and writes GIS files with no Rhino code in it, so it can be tested alone -->
+    <TargetFramework>net7.0</TargetFramework>
+    <AssemblyName>RhinoQgis.Gis</AssemblyName>
+    <RootNamespace>RhinoQgis.Gis</RootNamespace>
+    <Version>0.3.0</Version>
+    <Nullable>enable</Nullable>
+    <OutputPath>..\bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PathMap>$(MSBuildThisFileDirectory)=./</PathMap>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpProj.Core" Version="9.5001.295" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="7.0.5" ExcludeAssets="runtime" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.4" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <!-- The files the plugin needs at run time, side by side in dotnet/bin: nothing of Rhino's. -->
+  <PropertyGroup>
+    <Packages>$(NuGetPackageRoot)</Packages>
+  </PropertyGroup>
+  <Target Name="PlaceRuntimeFiles" AfterTargets="Build">
+    <ItemGroup>
+      <RuntimeFile Include="$(Packages)sharpproj.core\9.5001.295\runtimes\win-x64\lib\netcoreapp\SharpProj.dll" />
+      <RuntimeFile Include="$(Packages)sharpproj\9.5001.295\contentFiles\any\any\proj.db;$(Packages)sharpproj\9.5001.295\contentFiles\any\any\proj.ini" />
+      <!-- the .NET host for assemblies that hold native code (SharpProj): Microsoft's, MIT-licensed -->
+      <RuntimeFile Include="$(Packages)microsoft.netcore.app.host.win-x64\7.0.20\runtimes\win-x64\native\ijwhost.dll" />
+      <RuntimeFile Include="$(Packages)microsoft.data.sqlite.core\7.0.5\lib\net6.0\Microsoft.Data.Sqlite.dll" />
+      <RuntimeFile Include="$(Packages)sqlitepclraw.core\2.1.4\lib\netstandard2.0\SQLitePCLRaw.core.dll" />
+      <RuntimeFile Include="$(Packages)sqlitepclraw.bundle_e_sqlite3\2.1.4\lib\netstandard2.0\SQLitePCLRaw.batteries_v2.dll" />
+      <RuntimeFile Include="$(Packages)sqlitepclraw.provider.e_sqlite3\2.1.4\lib\netstandard2.0\SQLitePCLRaw.provider.e_sqlite3.dll" />
+      <RuntimeFile Include="$(Packages)sqlitepclraw.lib.e_sqlite3\2.1.4\runtimes\win-x64\native\e_sqlite3.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RuntimeFile)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

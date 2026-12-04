@@ -36,6 +36,11 @@ class RhinoDock(QDockWidget):
         header.addRow(tr("Rhino:"), self.rhino_label)
         header.addRow(tr("Link:"), self.link_label)
         outer.addLayout(header)
+        self.next_label = QLabel()
+        self.next_label.setObjectName("nextStep")
+        self.next_label.setWordWrap(True)
+        self.next_label.setStyleSheet("QLabel { background: #eef5ea; border: 1px solid #c9dcc0; border-radius: 4px; padding: 6px; }")
+        outer.addWidget(self.next_label)
 
         tabs = QTabWidget()
         tabs.addTab(self._session_tab(), tr("Session"))
@@ -47,7 +52,7 @@ class RhinoDock(QDockWidget):
         tabs.addTab(self.layers_tab, tr("Layers"))
         self.issues_tab = IssuesTab(controller, actions.export_diagnostics, actions.show_in)
         tabs.addTab(self.issues_tab, tr("Issues"))
-        self.settings_tab = SettingsTab(controller, settings, actions.log_file)
+        self.settings_tab = SettingsTab(controller, settings, actions.log_file, actions)
         tabs.addTab(self.settings_tab, tr("Settings"))
         self.tabs = tabs
         outer.addWidget(tabs)
@@ -173,6 +178,7 @@ class RhinoDock(QDockWidget):
         self._offer_new_fields(state)
         self.rhino_label.setText(state.rhino_text)
         self.link_label.setText(state.link_text)
+        self.next_label.setText(tr(state.next_step))
         self.link_tab.render(state)
         self.attributes_tab.render(state)
         self.layers_tab.render(state)

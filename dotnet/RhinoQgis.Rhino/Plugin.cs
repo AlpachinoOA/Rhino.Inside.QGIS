@@ -25,22 +25,14 @@ namespace RhinoQgis
         {
             var types = new Rhino.PlugIns.FileTypeList();
             types.AddFileType("ESRI Shapefile (*.shp)", "shp");
+            types.AddFileType("GeoJSON (*.geojson)", "geojson");
+            types.AddFileType("GeoPackage (*.gpkg)", "gpkg");
             return types;
         }
 
         protected override bool ReadFile(string filename, int index, RhinoDoc doc, Rhino.FileIO.FileReadOptions options)
         {
-            if (!Bridge.Connected)
-            {
-                RhinoApp.WriteLine("Importing a shapefile needs QGIS: open Rhino from the QGIS Rhino.Inside panel.");
-                return false;
-            }
-            var reply = Bridge.Call("import_shapefile", new { path = filename });
-            var report = reply.Ok ? Reply.TextOf(reply.Data, "report") : reply.Error;
-            RhinoApp.WriteLine(report);
-            // problems must be seen, not only written to the command line
-            if (!reply.Ok || report.Contains("problem") || report.Contains("not imported")) Actions.Tell(report);
-            return reply.Ok;
+            return Actions.ImportFile(filename, doc);
         }
     }
 

@@ -100,6 +100,19 @@ namespace RhinoQgis.GH
                     Lines(g, pen, 12, 11, 12, 18);
                     break;
                 case "Query Layers": Stack(g, pen); break;
+                case "Project CRS":
+                    g.DrawEllipse(pen, 5, 5, 14, 14);
+                    g.DrawEllipse(pen, 9, 5, 6, 14);
+                    g.DrawLine(pen, 5, 12, 19, 12);
+                    g.FillEllipse(Brushes.Gold, 15, 14, 5, 5);
+                    break;
+                case "Set Project CRS":
+                    g.DrawEllipse(pen, 4, 5, 14, 14);
+                    g.DrawEllipse(pen, 8, 5, 6, 14);
+                    g.DrawLine(pen, 4, 12, 18, 12);
+                    g.DrawLine(pen, 18, 3, 18, 9);
+                    g.DrawLine(pen, 15, 6, 21, 6);
+                    break;
                 case "Add Layer":
                     Lines(g, pen, 4, 13, 10, 10, 16, 13, 10, 16, 4, 13);
                     Plus(g, pen, 17, 7, 3);

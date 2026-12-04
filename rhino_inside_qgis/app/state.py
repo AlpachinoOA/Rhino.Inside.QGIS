@@ -73,6 +73,27 @@ class AppState:
         return text
 
     @property
+    def next_step(self) -> str:
+        """What to do now, in a sentence, for whoever opens the panel for the first time."""
+        if self.rhino is RhinoStatus.STARTING:
+            return "Rhino is starting. This takes a moment."
+        if self.rhino in (RhinoStatus.RESTART_REQUIRED, RhinoStatus.STOPPED):
+            return "Close QGIS and open it again to use Rhino."
+        if self.rhino is RhinoStatus.FAILED:
+            return "Rhino did not start. Read the message below, fix it, then press Start Rhino."
+        if self.rhino is RhinoStatus.NOT_STARTED:
+            return "Next: press Start Rhino (Session tab)."
+        if self.link is LinkStatus.NONE:
+            return "Next: make a link. On the Link tab choose New link, or open one you made before."
+        if self.link is LinkStatus.ERROR:
+            return "The link has a problem. See the Issues tab."
+        if self.link is LinkStatus.PAUSED:
+            return "Live sync is paused. Press Go live on the Link tab to carry on."
+        if self.link is LinkStatus.MANUAL:
+            return "Next: press Go live on the Link tab, or use Pull and Push to move changes yourself."
+        return "Live: draw in Rhino or edit in QGIS and the other side follows. Anything left behind is on the Issues tab."
+
+    @property
     def link_text(self) -> str:
         label = LINK_LABELS[self.link]
         return f"{label}: {self.link_name}" if self.link_name else label

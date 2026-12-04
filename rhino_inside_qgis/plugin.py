@@ -7,6 +7,7 @@ from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import QAction, QFileDialog, QInputDialog
 
 from . import logs
+from .app import updater
 from .app.controller import Controller
 from .core import versions
 from .core.model import Issue, Severity
@@ -48,6 +49,8 @@ class RhinoInsidePlugin:
 
         self._settings = settings
         self._plugin_dir = os.path.dirname(os.path.abspath(__file__))
+        self._updater = updater.Checker(self.plugin_version())
+        self.controller.draw_by_height_default = settings.draw_by_height()
         logging.getLogger(__package__).setLevel(settings.log_level())
         self.panel_host = PanelHost(self.controller, self._show_qgis, logs.log_path, self._versions)
         self.controller.progress = Progress(window, self._rhino_window)
@@ -216,6 +219,20 @@ class RhinoInsidePlugin:
 
     def panel_host_show_rhino(self):
         self.controller.show_rhino()
+
+    def plugin_version(self) -> str:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "metadata.txt"), encoding="utf-8") as handle:
+                return next((line.split("=", 1)[1].strip() for line in handle if line.startswith("version=")), "")
+        except OSError:
+            return ""
+
+    def update_checker(self):
+        return self._updater
+
+    def close_qgis(self):
+        """The same as the window's own close button: QGIS asks about unsaved work."""
+        self.iface.mainWindow().close()
 
     def show_rhino_panel(self):
         if self.controller.state.is_running and self.load_rhino_plugin():

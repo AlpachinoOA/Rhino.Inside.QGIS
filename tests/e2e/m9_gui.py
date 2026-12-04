@@ -107,7 +107,8 @@ def definition():
     return document
 
 
-BUILTIN = {"Extrude": "Surface", "Unit Z": "Vector", "Sphere": "Surface", "Volume": "Surface"}
+BUILTIN = {"Extrude": "Surface", "Unit Z": "Vector", "Sphere": "Surface", "Volume": "Surface",
+           "Multiplication": "Maths", "Construct Point": "Vector"}
 
 
 def builtin(name):
@@ -116,6 +117,79 @@ def builtin(name):
              if str(p.Desc.Name) == name and str(p.Desc.Category) == BUILTIN[name] and not p.Obsolete]
     expect(len(found) >= 1, f"built-in component {name} not found")
     return found[0]
+
+
+def decorate(document, item, x, y):
+    from System.Drawing import PointF
+
+    item.CreateAttributes()
+    item.Attributes.Pivot = PointF(float(x), float(y))
+    document.AddObject(item, False)
+    return item
+
+
+def note(document, text, x, y, width=330, height=170):
+    from System.Drawing import Color, RectangleF
+
+    panel = decorate(document, gh().Kernel.Special.GH_Panel(), x, y)
+    panel.NickName = "Read me"
+    panel.UserText = text
+    panel.Properties.Multiline = True
+    panel.Properties.Colour = Color.FromArgb(255, 214, 236, 214)
+    panel.Attributes.Bounds = RectangleF(float(x), float(y), float(width), float(height))
+    return panel
+
+
+def slider(document, name, low, value, high, x, y):
+    from System.Drawing import RectangleF
+
+    item = decorate(document, gh().Kernel.Special.GH_NumberSlider(), x, y)
+    item.NickName = name
+    item.SetInitCode(f"{low} < {value} < {high}")
+    item.Attributes.Bounds = RectangleF(float(x), float(y), 200.0, 20.0)
+    return item
+
+
+def toggle(document, name, x, y):
+    item = decorate(document, gh().Kernel.Special.GH_BooleanToggle(), x, y)
+    item.NickName = name
+    item.Value = False
+    return item
+
+
+def text_panel(document, text, name, x, y, width=170):
+    from System.Drawing import RectangleF
+
+    panel = decorate(document, gh().Kernel.Special.GH_Panel(), x, y)
+    panel.NickName = name
+    panel.UserText = text
+    panel.Attributes.Bounds = RectangleF(float(x), float(y), float(width), 40.0)
+    return panel
+
+
+def wire_panel(panel, component, index):
+    inp(component, index).AddSource(panel)
+
+
+def switch_on(opened):
+    for obj in opened.Objects:
+        item = concrete(obj)
+        if item.GetType().Name == "GH_BooleanToggle":
+            item.Value = True
+            item.ExpireSolution(False)
+
+
+def group(document, name, rgb, *items):
+    from System.Drawing import Color
+
+    box = gh().Kernel.Special.GH_Group()
+    box.CreateAttributes()
+    box.NickName = name
+    box.Colour = Color.FromArgb(70, *rgb)
+    for item in items:
+        box.AddObject(item.InstanceGuid)
+    document.AddObject(box, False)
+    return box
 
 
 def place(document, kind, x=0, y=0):
@@ -611,48 +685,84 @@ def write_the_examples():
         parameter.DataMapping = gh().Kernel.GH_DataMapping.Flatten
 
     def example_extrude(document):
-        query = place(document, "query", 0, 0)
-        give(query, 0, "buildings")
-        height = place(document, "set", 250, 120)
+        note(document, "EXTRUDE FOOTPRINTS BY HEIGHT\n\n1  Layer: the polygon layer to read (change the name).\n"
+             "2  Each feature's key 'height' (metres) is multiplied by the Scale slider and used as the extrusion "
+             "length.\n3  Apply is OFF: Add Features only previews. Switch Apply on to put the solids into the layer "
+             "that Add Features names.\n\nRe-running updates the same features, it never adds copies.", 0, -230)
+        layer_name = text_panel(document, "buildings", "Layer", 0, 0)
+        query = place(document, "query", 190, 0)
+        wire_panel(layer_name, query, 0)
+        height = place(document, "set", 440, 120)
         wire(query, 0, height, 0)
         give(height, 1, "height")
-        direction = place(document, "Unit Z", 450, 120)
-        wire(height, 0, direction, 0)
-        extrude = place(document, "Extrude", 600, 0)
+        scale = slider(document, "Scale", 0, 1, 10, 440, 230)
+        times = place(document, "Multiplication", 650, 120)
+        inp(times, 0).AddSource(out(height, 0))
+        inp(times, 1).AddSource(scale)
+        direction = place(document, "Unit Z", 840, 120)
+        inp(direction, 0).AddSource(out(times, 0))
+        extrude = place(document, "Extrude", 1000, 0)
         wire(query, 1, extrude, 0)
         flatten(inp(extrude, 0))
         wire(direction, 0, extrude, 1)
-        add = place(document, "add", 850, 0)
+        apply = toggle(document, "Apply", 1000, 230)
+        add = place(document, "add", 1230, 0)
         give(add, 0, "rhino_polygons")
         wire(extrude, 0, add, 1)
         flatten(inp(add, 1))
         wire(query, 0, add, 4)
+        inp(add, 5).AddSource(apply)
+        group(document, "1 Read", (70, 140, 220), layer_name, query, height)
+        group(document, "2 Shape", (240, 170, 60), scale, times, direction, extrude)
+        group(document, "3 Write", (90, 190, 110), apply, add)
         return add
 
     def example_points(document):
-        query = place(document, "query", 0, 0)
-        give(query, 0, "rhino_points")
-        sphere = place(document, "Sphere", 300, 0)
+        note(document, "SPHERES FROM POINTS\n\nEvery point of the point layer gets a sphere of the Radius below, "
+             "added to the polygon layer.\nApply is OFF: only a preview until you switch it on.\n\n"
+             "The identity input (F) of Add Features links each sphere to the point it came from, so changing the "
+             "radius later updates the same spheres.", 0, -230)
+        layer_name = text_panel(document, "rhino_points", "Layer", 0, 0)
+        query = place(document, "query", 190, 0)
+        wire_panel(layer_name, query, 0)
+        radius = slider(document, "Radius", 0.1, 2, 20, 420, 150)
+        sphere = place(document, "Sphere", 650, 0)
         wire(query, 1, sphere, 0)
         flatten(inp(sphere, 0))
-        give(sphere, 1, 2.0)
-        add = place(document, "add", 600, 0)
+        inp(sphere, 1).AddSource(radius)
+        apply = toggle(document, "Apply", 650, 150)
+        add = place(document, "add", 900, 0)
         give(add, 0, "rhino_polygons")
         wire(sphere, 0, add, 1)
         flatten(inp(add, 1))
         wire(query, 0, add, 4)
+        inp(add, 5).AddSource(apply)
+        group(document, "1 Read", (70, 140, 220), layer_name, query)
+        group(document, "2 Shape", (240, 170, 60), radius, sphere)
+        group(document, "3 Write", (90, 190, 110), apply, add)
         return add
 
     def example_measure(document):
-        query = place(document, "query", 0, 0)
-        give(query, 0, "rhino_polygons")
-        volume = place(document, "Volume", 300, 0)
+        note(document, "WRITE VOLUMES BACK\n\nMeasures the volume of every solid on the layer and writes it to the key "
+             "'volume' of the same features.\nNothing is written until Apply is on. Check the Volumes panel first: "
+             "it is the preview.\n\nRun example 1 first to have solids to measure.", 0, -230)
+        layer_name = text_panel(document, "rhino_polygons", "Layer", 0, 0)
+        query = place(document, "query", 190, 0)
+        wire_panel(layer_name, query, 0)
+        volume = place(document, "Volume", 430, 0)
         wire(query, 1, volume, 0)
         flatten(inp(volume, 0))
-        setter = place(document, "set", 600, 0)
+        key = text_panel(document, "volume", "Key", 430, 130)
+        apply = toggle(document, "Apply", 430, 190)
+        setter = place(document, "set", 700, 0)
         wire(query, 0, setter, 0)
-        give(setter, 1, "volume")
+        inp(setter, 1).AddSource(key)
         wire(volume, 0, setter, 2)
+        inp(setter, 3).AddSource(apply)
+        preview = text_panel(document, "", "Volumes", 700, 190, 200)
+        preview.AddSource(out(volume, 0))
+        group(document, "1 Read and measure", (70, 140, 220), layer_name, query, volume)
+        group(document, "2 Write", (90, 190, 110), key, apply, setter, preview)
         return setter
 
     outcome = {}
@@ -674,9 +784,10 @@ def write_the_examples():
     add = next(concrete(o) for o in opened.Objects if concrete(o).GetType().Name == "AddFeatures")
     outcome["extrude_preview"] = read(add, 1)
     expect(count("rhino_polygons") == before, "an example must open in preview")
-    give(add, 5, True)
+    switch_on(opened)
     solve(opened, 3.0)
-    expect(count("rhino_polygons") == before + 3, f"{count('rhino_polygons')} {messages(add)}")
+    expect(count("rhino_polygons") == before + 3, f"{count('rhino_polygons')} report={read(add, 1)} toggles={[concrete(o).Value for o in opened.Objects if concrete(o).GetType().Name == 'GH_BooleanToggle']} "
+           f"{[(str(concrete(o).Name), messages(concrete(o))) for o in opened.Objects if hasattr(concrete(o), 'Params')]}")
     modified_all_saved()
     close_definition(opened)
     commit_all()
@@ -685,7 +796,7 @@ def write_the_examples():
     opened = bridge.open_definition(os.path.join(folder, "3_write_volumes_back.gh"))
     wait(2.0)
     setter = next(concrete(o) for o in opened.Objects if concrete(o).GetType().Name == "SetAttribute")
-    give(setter, 3, True)
+    switch_on(opened)
     solve(opened, 3.0)
     expect(layer("rhino_polygons").fields().indexOf("volume") >= 0, f"{messages(setter)}")
     volumes = sorted(float(f["volume"]) for f in features("rhino_polygons") if f["volume"] not in (None, ""))

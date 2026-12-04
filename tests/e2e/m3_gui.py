@@ -84,8 +84,9 @@ def both_interfaces_agree():
     expect(state.is_running, f"state {state}")
     expect(state.rhino_text in current.dock.rhino_label.text(), current.dock.rhino_label.text())
     # the ZIP's packages are loaded from a staged copy in this test profile, not from the repository
-    staged = os.path.normcase(os.path.join(os.path.abspath(QgsApplication.qgisSettingsDirPath()),
-                                           NAME, "runtime", "vendor"))
+    from rhino_inside_qgis.host.rhino_host import runtime_root
+
+    staged = os.path.normcase(os.path.abspath(runtime_root("vendor")))  # a very long profile path gets a short place
     expect(any(os.path.normcase(os.path.abspath(p)).startswith(staged) for p in sys.path),
            "the ZIP's own packages are not used")
     return {"qgis": current.dock.rhino_label.text()}

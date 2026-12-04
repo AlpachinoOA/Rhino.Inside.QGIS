@@ -99,7 +99,7 @@ def every_sample_places_and_wires():
         for message in item.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Error):
             # the examples start with placeholder names: only those complaints are expected
             text = str(message)
-            if not any(part in text for part in ("not a linked layer", "No single raster", "name of", ".shp", "spacing is larger", "has no field", "not a linked")):
+            if not any(part in text for part in ("not a linked layer", "No single raster", "name of", ".shp", "spacing is larger", "has no field", "not a linked", "has no synced key")):
                 errors.append(f"{item.Name}: {text}")
     expect(not errors, str(errors[:5]))
     expect(wired >= 25, f"only {wired} wires")

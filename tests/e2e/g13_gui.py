@@ -156,6 +156,8 @@ def a_saved_model_gets_a_file_name_and_go_live_works():
     saved = os.path.join(WORK, f"tower-{time.time_ns()}.3dm")
     Rhino.RhinoApp.RunScript(doc().RuntimeSerialNumber, f'_-SaveAs "{saved}" _Enter', False)
     wait(1.0)
+    for key in ("RhinoQgis.Gis.ModelCrs", "RhinoQgis.Gis.Origin"):  # a model that has no coordinate system yet
+        doc().Strings.Delete(key)
     options = call("quick_options")["options"]
     expect(options["path"].lower() == (saved[:-4] + "_link.gpkg").lower(), options["path"])
     expect(options["crs"] == "EPSG:32635" and options["crsNote"] == "from the QGIS project", str(options))
@@ -177,6 +179,8 @@ def a_saved_model_gets_a_file_name_and_go_live_works():
 def a_model_in_map_coordinates_stays_where_it_is():
     reset()
     model((612345.0, 4512345.0))
+    for key in ("RhinoQgis.Gis.ModelCrs", "RhinoQgis.Gis.Origin"):  # a model that has no coordinate system yet
+        doc().Strings.Delete(key)
     options = call("quick_options")["options"]
     expect(options["origin"] == [0.0, 0.0, 0.0] and "map coordinates" in options["originNote"], str(options))
     path = os.path.join(WORK, f"mapcoords-{time.time_ns()}.gpkg")

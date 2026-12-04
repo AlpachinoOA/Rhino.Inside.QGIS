@@ -188,7 +188,7 @@ namespace RhinoQgis.GH
                 foreach (var encoded in feature.GetProperty("geometry").EnumerateArray())
                 {
                     var shape = Wire.Decode(encoded.GetString()!);
-                    if (shape != null) geometry.Add(Wire.ToGoo(shape), path);
+                    if (shape != null) geometry.Add(Wire.ToGoo(shape, Text(feature, "uuid"), feature.GetProperty("geometry").GetArrayLength() == 1), path);
                 }
                 foreach (var pair in feature.GetProperty("attributes").EnumerateObject())
                 {

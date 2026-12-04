@@ -9,7 +9,8 @@ POWERS = {"length": 1, "area": 2, "volume": 3}
 
 
 def reserved(key: str) -> bool:
-    return key.lower().startswith(("rq_",) + SCOPE_PREFIXES)
+    # rhinoqgis. : the document's own coordinate system and origin (the Rhino plug-in and Grasshopper write them): not data to sync
+    return key.lower().startswith(("rq_", "rhinoqgis.") + SCOPE_PREFIXES)
 
 
 def _strings(holder):

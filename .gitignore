@@ -22,3 +22,16 @@ dotnet/**/obj/
 spikes/*.txt
 symbology-style.db
 *.3dm
+
+# models and map data are private: never committed (tests write theirs to scratch folders)
+*.3dm
+*.3dmbak
+*.rhl
+*.gpkg
+*.shp
+*.shx
+*.dbf
+*.cpg
+*.geojson
+*.tif
+*.tiff

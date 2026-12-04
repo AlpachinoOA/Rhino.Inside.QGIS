@@ -77,6 +77,7 @@ class Controller:
         self.changes = 0
         self._transferring = False
         self._settle_seconds = None
+        self.draw_by_height_default = True  # what a new link does; the user's setting
         self._link = None
         self._live = None
         self._listeners: List[Listener] = []
@@ -186,6 +187,8 @@ class Controller:
 
     def create_link(self, path, crs, origin, sources, rhino_layers, **display) -> bool:
         """``display`` optionally sets proxy_mode and quality."""
+        display.setdefault("draw_by_height", self.draw_by_height_default)
+
         def create():
             with self._busy("Creating the link"):
                 self._links.reporter = getattr(self.progress, "step", None)
@@ -202,6 +205,14 @@ class Controller:
         found = []
         self._link_action("New link", lambda: found.append(self._links.quick_options()))
         return found[0] if found else None
+
+    def document_system(self):
+        """(coordinate system, origin) of the Rhino document, or None."""
+        found = getattr(self._links, "document_system", None)
+        try:
+            return found() if found is not None and self.state.is_running else None
+        except Exception:
+            return None
 
     def search_crs(self, text):
         """Suggestions for a coordinate system being typed. Quiet: it runs on every key."""
@@ -257,6 +268,12 @@ class Controller:
     def _adopt_link(self, link):
         self.close_link()
         self._link = link
+        publish = getattr(self._links, "publish_system", None)
+        if publish is not None:
+            try:
+                publish(link)
+            except Exception:  # a convenience for the document; never a reason to refuse a link
+                log.exception("Could not copy the link's coordinate system to the Rhino document")
         if hasattr(link, "sync_scope"):
             self._live = LiveEngine(link, self._on_live)
             self._live.sync_selection = self._state.selection_sync

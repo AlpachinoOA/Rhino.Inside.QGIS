@@ -18,7 +18,7 @@ SKIP_FILES = {"direct_url.json"}
 def files(folder):
     for path in sorted(folder.rglob("*")):
         relative = path.relative_to(folder)
-        if path.is_file() and path.name not in SKIP_FILES and not SKIP_FOLDERS & set(relative.parts):
+        if path.is_file() and path.name not in SKIP_FILES and path.suffix != ".pdb" and not SKIP_FOLDERS & set(relative.parts):
             yield path, relative
 
 

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Eto.Forms;
 
 namespace RhinoQgis
@@ -49,18 +51,67 @@ namespace RhinoQgis
             Run("live", new { on = !live });
         }
 
-        /// <summary>With a link open the file joins it; without one its features become
-        /// Rhino objects carrying their values as user text.</summary>
-        public static bool ImportShapefile()
+        /// <summary>Any map file: a shapefile joins the open QGIS link (its features become a linked layer);
+        /// anything else, and a shapefile with no QGIS, becomes Rhino objects with their values as user text,
+        /// with no QGIS needed.</summary>
+        public static bool ImportMapFile()
         {
-            using var dialog = new OpenFileDialog { Title = "Import a shapefile" };
-            dialog.Filters.Add(new FileFilter("Shapefile", ".shp"));
+            using var dialog = new OpenFileDialog { Title = "Import a map file" };
+            dialog.Filters.Add(new FileFilter("Map files (*.shp, *.geojson, *.json, *.gpkg)", ".shp", ".geojson", ".json", ".gpkg"));
+            dialog.Filters.Add(new FileFilter("Shapefile (*.shp)", ".shp"));
+            dialog.Filters.Add(new FileFilter("GeoJSON (*.geojson, *.json)", ".geojson", ".json"));
+            dialog.Filters.Add(new FileFilter("GeoPackage (*.gpkg)", ".gpkg"));
             if (dialog.ShowDialog(Rhino.UI.RhinoEtoApp.MainWindow) != DialogResult.Ok) return false;
-            var reply = Bridge.Call("import_shapefile", new { path = dialog.FileName });
-            var text = reply.Ok ? Reply.TextOf(reply.Data, "report") : reply.Error;
-            Rhino.RhinoApp.WriteLine(text);
-            Tell(text);
-            return reply.Ok;
+            return ImportFile(dialog.FileName, Rhino.RhinoDoc.ActiveDoc);
+        }
+
+        public static bool ImportFile(string path, Rhino.RhinoDoc doc)
+        {
+            if (path.EndsWith(".shp", System.StringComparison.OrdinalIgnoreCase) && Bridge.Connected)
+            {
+                var reply = Bridge.Call("import_shapefile", new { path });
+                var text = reply.Ok ? Reply.TextOf(reply.Data, "report") : reply.Error;
+                Rhino.RhinoApp.WriteLine(text);
+                // problems must be seen, not only written to the command line
+                if (!reply.Ok || text.Contains("problem") || text.Contains("not imported")) Tell(text);
+                return reply.Ok;
+            }
+            var message = GisRhino.TryImportAsk(doc, path, true, out var ok);
+            Rhino.RhinoApp.WriteLine(message);
+            if (!ok) Tell(message);
+            return ok;
+        }
+
+        public static bool ImportShapefile() => ImportMapFile();
+
+        /// <summary>The panel's "QGIS" button. With Rhino opened from QGIS it brings that QGIS forward. Rhino on its own
+        /// starts QGIS, with the selected objects written to a map file and loaded in it when there are any.
+        /// (A Rhino on its own cannot be linked live: for that, start Rhino from QGIS.)</summary>
+        public static void OpenQgis()
+        {
+            if (Bridge.Connected) { Run("show_qgis"); return; }
+            var script = QgisLauncher.Find();
+            if (script == null) { Tell("QGIS was not found. Install QGIS 3.40 first."); return; }
+            var doc = Rhino.RhinoDoc.ActiveDoc;
+            var selected = doc.Objects.GetSelectedObjects(false, false).ToList();
+            var files = new List<string>();
+            if (selected.Count > 0)
+            {
+                var crs = doc.Strings.GetValue(GisRhino.ModelCrsKey) ?? "";
+                if (crs.Length == 0)
+                {
+                    Rhino.UI.Dialogs.ShowEditBox("Open in QGIS", "Which coordinate system do Rhino's numbers use? For example EPSG:32635", "", false, out crs);
+                    crs = (crs ?? "").Trim();
+                    if (crs.Length == 0) return;
+                }
+                var path = AskSavePath("Save the selected objects for QGIS", System.IO.Path.GetFileNameWithoutExtension(doc.Name ?? "") is { Length: > 0 } n ? n + "-for-qgis.gpkg" : "for-qgis.gpkg", ".gpkg", "GeoPackage");
+                if (path == null) return;
+                var message = GisRhino.TryExport(doc, selected, path, crs, files, out var ok);
+                Rhino.RhinoApp.WriteLine(message);
+                if (!ok) { Tell(message); return; }
+            }
+            QgisLauncher.Start(script, files);
+            Rhino.RhinoApp.WriteLine(files.Count > 0 ? "QGIS is starting with your objects loaded." : "QGIS is starting.");
         }
 
         public static void OpenLink()

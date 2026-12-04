@@ -81,6 +81,13 @@ Schema migrations are versioned, forward-only, and back up the file first. A new
 - A link may have a **vertical CRS**; the GeoPackage layers then use the compound CRS. Without one, the user states the height unit (metres, feet, US survey feet); the default is the horizontal unit.
 - Converted layers: with a vertical CRS on both sides PROJ converts datum and unit (a warning says when only the unit changed, as happens if a grid is missing). Otherwise heights are converted by unit only, with a warning when their meaning is unknown.
 
+**Height systems (built 2026-12-04).**
+- *Choosing:* the window that makes or changes a link lists common vertical systems with their EPSG numbers (`core/heights.py`: NAVD88 in metres and US survey feet, NGVD29, ODN, EVRF2007, DHHN2016, Baltic 1977, Oostende, EGM96, EGM2008, mean sea level). Only those that the QGIS in use knows as vertical systems are listed. Any other vertical system can still be picked with QGIS's own chooser.
+- *Saying what Z means:* a line under the choice ("Heights are NAVD88 height (metres)." or "...measured in feet; which level they start from is not recorded.").
+- *Checking a conversion:* changing the coordinate system between two different height systems asks QGIS (`QgsDatumTransform.operations`) and, when the best conversion needs a grid file that is not installed, says so before anything is applied (`qgis_adapter/crs.transformation_note`).
+- *Tested:* `tests/e2e/g33_gui.py` puts heights on the map through four settings (feet, US survey feet, NAVD88 metres, NAVD88 US survey feet) and compares every Z with an exact calculation (error under 0.1 nm); it also checks that each suggested system exists in the QGIS in use.
+- *Not built:* choosing the vertical system from Rhino's own window; a conversion of heights between systems when a link is created from layers that already carry a different vertical system is reported, not corrected.
+
 ### Anchor
 - `rhino = turn(map - origin, -rotation) × scale`: `origin` is the map position of Rhino's 0,0,0 and `rotation` turns the model counter-clockwise on the map.
 - The user gives any model point and its map position, plus a rotation, or a second point pair (the rotation is computed and the length mismatch reported; nothing is scaled). Points can be picked in Rhino or on the map, or read from Rhino's EarthAnchorPoint (true north includes grid convergence).

@@ -1,6 +1,6 @@
 # 09 Grasshopper
 
-Delivered in [M9](07-MILESTONES.md). Basic Grasshopper use (open and solve) is proven earlier, in M2.
+Delivered in M9. Basic Grasshopper use (open and solve) is proven earlier, in M2.
 
 ## As built (M9)
 This section wins over the design below where they differ.
@@ -107,7 +107,7 @@ For long attribute lists and the back-and-forth between Field Calculator, Grassh
 - Only chosen keys cross; no geometry. After the first read an unchanged layer sends nothing, and value edits send only their rows. Added or removed features or fields, a filter or "selected only" cause a full read. Works with or without the live link.
 - Writing touches only differing cells, as one undo step in the QGIS edit buffer; the sync carries them to Rhino. Empty removes the value. Computed Rhino properties are refused. The tracked-write rules above apply, including the loop guard.
 - **Field Calculator → Rhino:** updates to existing fields go with the next push, or at once with the live link. A *new* field waits for approval; QGIS offers **Send to Rhino** in its message bar.
-- Timings are in [08](08-VERIFICATION.md#measurements).
+- Timings are in 08.
 
 ## QGIS toolbar
 Open Grasshopper · Grasshopper window only · Preview off/wire/shaded · Solver on/off · Recompute · Bake selected to a chosen QGIS layer (with preview) · Script folders.

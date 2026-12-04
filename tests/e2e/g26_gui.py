@@ -244,38 +244,69 @@ def faster_faces_are_identical():
 
 
 def change_detection_is_unchanged():
-    """Existing links store these hashes: the faster code must produce the same ones."""
+    """Existing links store these hashes: the faster code must produce exactly the same ones.
+    The reference below is a frozen copy of the original, slow way of writing them."""
+    import hashlib
+
     import Rhino.Geometry as rg
 
     from rhino_inside_qgis.rhino_adapter import canonical
 
-    class Plain(canonical._Digest):
-        def point(self, p):
-            self.numbers(p.X, p.Y, p.Z)
+    def reference_point(out, t, p):
+        out.append(f"{round(p.X / t)}|{round(p.Y / t)}|{round(p.Z / t)};")
 
-    def plain_brep(brep, tolerance):
-        digest = Plain(tolerance)
-        digest.text("brep", brep.Faces.Count, brep.Edges.Count, brep.Vertices.Count)
+    def reference_ratios(out, values):
+        out.append("|".join(str(round(v, 6)) for v in values) + ";")
+
+    def reference_curve(out, t, curve):
+        if isinstance(curve, rg.PolyCurve):
+            out.append(f"poly|{curve.SegmentCount};")
+            for index in range(curve.SegmentCount):
+                reference_curve(out, t, curve.SegmentCurve(index))
+            return
+        out.append(curve.GetType().Name + ";")
+        nurbs = curve.ToNurbsCurve()
+        out.append(f"{nurbs.Degree}|{nurbs.IsRational}|{nurbs.Points.Count};")
+        start = nurbs.Knots[0]
+        span = (nurbs.Knots[nurbs.Knots.Count - 1] - start) or 1.0
+        reference_ratios(out, [(k - start) / span for k in nurbs.Knots])
+        for control in nurbs.Points:
+            reference_point(out, t, control.Location)
+            reference_ratios(out, [control.Weight])
+
+    def reference_brep(brep, t):
+        out = [f"brep|{brep.Faces.Count}|{brep.Edges.Count}|{brep.Vertices.Count};"]
         for face in brep.Faces:
-            digest.text("face", face.OrientationIsReversed, face.Loops.Count)
-            canonical._surface(digest, face.UnderlyingSurface())
+            out.append(f"face|{face.OrientationIsReversed}|{face.Loops.Count};")
+            nurbs = face.UnderlyingSurface().ToNurbsSurface()
+            out.append(f"surface|{nurbs.Degree(0)}|{nurbs.Degree(1)}|{nurbs.Points.CountU}|{nurbs.Points.CountV};")
+            for knots in (nurbs.KnotsU, nurbs.KnotsV):
+                start = knots[0]
+                span = (knots[knots.Count - 1] - start) or 1.0
+                reference_ratios(out, [(k - start) / span for k in knots])
+            for u in range(nurbs.Points.CountU):
+                for v in range(nurbs.Points.CountV):
+                    control = nurbs.Points.GetControlPoint(u, v)
+                    reference_point(out, t, control.Location)
+                    reference_ratios(out, [control.Weight])
             for loop in face.Loops:
-                digest.text("loop", loop.LoopType, loop.Trims.Count)
+                out.append(f"loop|{loop.LoopType}|{loop.Trims.Count};")
                 for trim in loop.Trims:
                     if trim.Edge is None:
-                        digest.text("singular")
+                        out.append("singular;")
                     else:
-                        canonical._curve(digest, trim.Edge.DuplicateCurve())
-        return digest.result()
+                        reference_curve(out, t, trim.Edge.DuplicateCurve())
+        return hashlib.sha256("".join(out).encode("utf-8")).hexdigest()
 
     box_ = rg.Box(rg.BoundingBox(rg.Point3d(0.1234567, 0, 0), rg.Point3d(5, 6, 7))).ToBrep()
     cylinder = rg.Cylinder(rg.Circle(rg.Point3d(1, 2, 3), 2.5), 4).ToBrep(True, True)
     sphere = rg.Sphere(rg.Point3d(-3, 8, 1), 3.3).ToBrep()
     torus = rg.Torus(rg.Plane.WorldXY, 6, 1.5).ToRevSurface().ToBrep()
-    for brep in (box_, cylinder, sphere, torus):
+    cone = rg.Cone(rg.Plane(rg.Point3d(9, 9, 0), rg.Vector3d(0.3, 0.2, 1)), 5, 2).ToBrep(True)
+    for brep in (box_, cylinder, sphere, torus, cone):
         for tolerance in (1e-6, 1e-3):
-            expect(canonical.native_hash(brep, tolerance) == plain_brep(brep, tolerance), "the hash changed")
-    return {"shapes compared": 4}
+            expect(canonical.native_hash(brep, tolerance) == reference_brep(brep, tolerance), "the hash changed")
+    return {"shapes compared": 5}
 
 
 def install():

@@ -1,6 +1,6 @@
 # 02 Architecture
 
-API usage here is a design intent. Items tagged `V-xx` are unproven ([08](08-VERIFICATION.md)).
+API usage here is a design intent. Items tagged `V-xx` are unproven (08).
 
 ## Runtime
 
@@ -37,6 +37,7 @@ rhino_inside_qgis/            # the installable QGIS plugin
   vendor/       # pinned third-party packages (see Packaging)
 dotnet/RhinoQgis.Rhino/       # C# .rhp (M8)
 dotnet/RhinoQgis.GH/          # Grasshopper .gha (M9)
+dotnet/RhinoQgis.Gis/         # shapefile, GeoJSON and GeoPackage reading and writing, and PROJ conversions; no Rhino code; loaded only when RQImportGis or RQExportGis runs
 installer/                    # setup .exe (M11)
 examples/                     # Grasshopper definitions and sample data
 spikes/                       # the test runner (m1_run_cycles.py) and the early host proofs

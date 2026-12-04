@@ -65,9 +65,18 @@ def _curve(digest, curve):
     start = nurbs.Knots[0]
     span = (nurbs.Knots[nurbs.Knots.Count - 1] - start) or 1.0
     digest.ratios(*((k - start) / span for k in nurbs.Knots))  # parameter scaling is not shape
-    for control in nurbs.Points:
-        digest.point(control.Location)
-        digest.ratios(control.Weight)
+    digest.raw(_control_bytes(digest.tolerance, nurbs.Points, nurbs.IsRational))
+
+
+def _control_bytes(tolerance, points, rational):
+    """The bytes of every control point and weight, in one piece. A weight of a non-rational
+    shape is always 1.0, so it is not asked for (each question crosses into .NET)."""
+    one, chunks = b"1.0;", []
+    for control in points:
+        p = control.Location
+        chunks.append(f"{round(p.X / tolerance)}|{round(p.Y / tolerance)}|{round(p.Z / tolerance)};".encode("ascii"))
+        chunks.append(f"{round(control.Weight, 6)};".encode("ascii") if rational else one)
+    return b"".join(chunks)
 
 
 def _surface(digest, surface):
@@ -77,11 +86,14 @@ def _surface(digest, surface):
         start = knots[0]
         span = (knots[knots.Count - 1] - start) or 1.0
         digest.ratios(*((k - start) / span for k in knots))
-    for u in range(nurbs.Points.CountU):
-        for v in range(nurbs.Points.CountV):
-            control = nurbs.Points.GetControlPoint(u, v)
-            digest.point(control.Location)
-            digest.ratios(control.Weight)
+    points, tolerance, rational, one, chunks = nurbs.Points, digest.tolerance, nurbs.IsRational, b"1.0;", []
+    for u in range(points.CountU):
+        for v in range(points.CountV):
+            control = points.GetControlPoint(u, v)
+            p = control.Location
+            chunks.append(f"{round(p.X / tolerance)}|{round(p.Y / tolerance)}|{round(p.Z / tolerance)};".encode("ascii"))
+            chunks.append(f"{round(control.Weight, 6)};".encode("ascii") if rational else one)
+    digest.raw(b"".join(chunks))
 
 
 def _brep(digest, brep):

@@ -49,8 +49,9 @@ class _Page(QWizardPage):
 
 
 class NewLinkDialog(QWizard):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, controller=None):
         super().__init__(parent)
+        self.controller = controller
         self.setWindowTitle(tr("New Rhino link"))
         self.setWizardStyle(QWizard.ModernStyle)
         self.setOption(QWizard.NoBackButtonOnStartPage, True)
@@ -126,6 +127,11 @@ class NewLinkDialog(QWizard):
             row.addWidget(box)
             self.origin.append(box)
         form.addRow(tr("Rhino origin (map):"), row)
+        settled = self.controller.document_system() if getattr(self, "controller", None) is not None else None
+        if settled is not None:  # the Rhino document already has a coordinate system: start from it
+            self.crs.setCrs(vcrs.from_text(settled[0]))
+            for box, value in zip(self.origin, settled[1]):
+                box.setValue(value)
         suggest = QPushButton(tr("Suggest origin from the chosen layers"))
         suggest.clicked.connect(self.suggest_origin)
         form.addRow("", suggest)

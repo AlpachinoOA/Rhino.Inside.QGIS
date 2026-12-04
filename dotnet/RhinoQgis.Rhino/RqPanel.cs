@@ -31,6 +31,8 @@ namespace RhinoQgis
         private readonly Label _linkName = Skin.Note();
         private readonly Label _rhino = new Label { Font = Skin.Small };
         private readonly Label _link = new Label { Font = Skin.Small };
+        private readonly Label _epsg = new Label { Font = Skin.Small };
+        private readonly Label _projectNote = Skin.Value();
         private readonly Label _summary = Skin.Value();
         private readonly FlatBtn _live = new FlatBtn("Go live", true);
         private readonly Pick _direction = new Pick("Both directions", "QGIS to Rhino only", "Rhino to QGIS only");
@@ -87,7 +89,7 @@ namespace RhinoQgis
             };
             var status = new StackLayout
             {
-                Orientation = Orientation.Vertical, Spacing = 1, Items = { _rhino, _link },
+                Orientation = Orientation.Vertical, Spacing = 1, Items = { _rhino, _link, _epsg },
             };
             var root = new DynamicLayout { Padding = new Padding(10, 8, 10, 6), Spacing = new Size(4, 6) };
             root.AddRow(header);
@@ -139,10 +141,10 @@ namespace RhinoQgis
                 Skin.Header("Sync once"), preview, Skin.Side(push, pull), fields,
                 Card(_summary), _useFile,
                 Skin.Header("Bring in data"),
-                Button("Import shapefile…", ImportShapefile),
+                Button("Import map file…", ImportShapefile),
                 Skin.Header("Link file"),
                 Skin.Side(Button("Open link…", Actions.OpenLink), close),
-                Skin.Side(Button("Show QGIS", () => Actions.Run("show_qgis")), history));
+                Skin.Side(Button("Open QGIS", Actions.OpenQgis), history));
         }
 
         private Control PlacePage()
@@ -165,6 +167,10 @@ namespace RhinoQgis
             _arcTolerance.Text = "10";
             Needs(earth, apply, arcify);
             return PageOf(
+                Skin.Header("Coordinate system of this document"),
+                Skin.Note("Map files, CAD files and Grasshopper use it. Set it once; QGIS links start from it."),
+                Card(_projectNote),
+                Skin.Side(Button("Change…", ChangeProject), Button("Reproject layers…", ReprojectLayers)),
                 Skin.Header("Place the model on the map"),
                 Skin.Note("Pick a point you know, for example a corner at ground level, and enter where it really is. " +
                           "The model may be drawn anywhere."),
@@ -178,6 +184,49 @@ namespace RhinoQgis
                 Skin.Header("Arcs"),
                 Skin.Note("Turns segmented polylines back into true arcs. Corners stay corners."),
                 Skin.Field("Largest deviation (mm)", _arcTolerance), arcify);
+        }
+
+        /// <summary>The document's coordinate system, shown in the header and on the Place tab. Cheap: it reads the document.</summary>
+        private void RefreshProject()
+        {
+            var doc = Rhino.RhinoDoc.ActiveDoc;
+            if (doc == null) return;
+            var p = GisProject.Get(doc);
+            _epsg.Text = p.IsSet ? $"Coordinates: {p.Crs}" : "Coordinates: not set (Place tab)";
+            _epsg.TextColor = p.IsSet ? Skin.Good : Skin.Muted;
+            _projectNote.Text = !p.IsSet ? "Not set yet. Choose it now, or when a map file or CAD file comes in."
+                : $"{p.Crs}. Rhino's 0,0,0 is at {p.Origin[0]:0.###}, {p.Origin[1]:0.###}, {p.Origin[2]:0.###}."
+                  + (p.HasAnchor ? $" Earth Anchor Point: latitude {p.Latitude:0.######}, longitude {p.Longitude:0.######}." : " The Earth Anchor Point is not set.");
+        }
+
+        private void ChangeProject()
+        {
+            var doc = Rhino.RhinoDoc.ActiveDoc;
+            try
+            {
+                var dialog = new ProjectCrsDialog(doc);
+                if (!dialog.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)) return;
+                Rhino.RhinoApp.WriteLine(GisProject.Set(doc, dialog.Crs, dialog.Origin, dialog.WriteAnchor));
+                RefreshProject();
+            }
+            catch (RhinoQgis.Gis.GisException error) { Actions.Tell(error.Message); }
+        }
+
+        private void ReprojectLayers()
+        {
+            var doc = Rhino.RhinoDoc.ActiveDoc;
+            try
+            {
+                var project = GisProject.Get(doc);
+                if (!project.IsSet) { Actions.Tell("Set the coordinate system of this document first (Change…)."); return; }
+                var dialog = new LayersDialog(doc, project);
+                if (!dialog.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)) return;
+                var objects = Reprojection.OnLayers(doc, dialog.Chosen);
+                var message = Reprojection.Move(doc, objects, dialog.Result, new Frame { Crs = project.Crs, Origin = project.Origin });
+                Rhino.RhinoApp.WriteLine(message);
+                Actions.Tell(message);
+            }
+            catch (RhinoQgis.Gis.GisException error) { Actions.Tell(error.Message); }
         }
 
         private Control LayersPage()
@@ -276,6 +325,7 @@ namespace RhinoQgis
 
         private void RefreshState()
         {
+            RefreshProject();
             var reply = Bridge.Call("state");
             var raw = reply.Data.GetRawText();
             if (raw == _shownState) return;

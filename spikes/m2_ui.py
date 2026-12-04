@@ -460,7 +460,7 @@ def main():
     print("[m2]", start_rhino(state))
     start_pump(state)
     QgsApplication.instance().aboutToQuit.connect(lambda: shutdown(state))
-    print("[m2] Rhino window started. Follow the manual checklist in docs/07-MILESTONES.md.")
+    print("[m2] Rhino window started. Check the window by hand.")
 
 
 if os.environ.get("RQ_M2_AUTO") == "1":

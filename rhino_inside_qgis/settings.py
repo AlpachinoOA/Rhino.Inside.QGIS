@@ -34,6 +34,19 @@ class Settings:
         self._set("log_level", value)
 
 
+    def draw_by_height(self) -> bool:
+        """New links draw higher objects on top of lower ones (on unless the user switched it off)."""
+        return str(self._get("draw_by_height", "true")).lower() not in ("false", "0", "no")
+
+    def set_draw_by_height(self, value: bool) -> None:
+        self._set("draw_by_height", "true" if value else "false")
+
+    def check_updates(self) -> bool:
+        return str(self._get("check_updates", "true")).lower() not in ("false", "0", "no")
+
+    def set_check_updates(self, value: bool) -> None:
+        self._set("check_updates", "true" if value else "false")
+
     def script_folder(self) -> str:
         return str(self._get("script_folder", "") or "")
 

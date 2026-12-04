@@ -6,6 +6,7 @@ import Rhino.Geometry as rg
 from System.Runtime.InteropServices import GCHandle, GCHandleType
 
 from ..core.geometry import SimpleGeometry
+from .geometry import Unsupported, _arc_points, _segments
 
 MAX_FACES = 50_000
 MAX_POINTS = 100_000
@@ -31,10 +32,10 @@ def _xyz(frame, p):
     return frame.to_map((float(p.X), float(p.Y), float(p.Z)))
 
 
-def _shape(family, parts):
+def _shape(family, parts, arcs=()):
     if not parts:
         raise ProxyError("no display shape could be made")
-    return SimpleGeometry(family, tuple(parts), multi=len(parts) > 1)
+    return SimpleGeometry(family, tuple(parts), multi=len(parts) > 1, arcs=frozenset(arcs))
 
 
 def _polyline(curve, chord):
@@ -204,24 +205,64 @@ def _ring(loop, frame, quality, tolerance):
     return tuple(ring) + (ring[0],) if len(ring) >= 3 else None
 
 
+def _arc_ring(loop, frame, tolerance):
+    """One boundary made only of straight edges and level arcs (a column top, a round hole), as
+    (closed ring, positions of the arcs' middle points): the arcs stay arcs, exactly. None when
+    the boundary is anything else, such as a tilted circle or a free-form edge."""
+    curve = loop.To3dCurve()
+    if curve is None:
+        return None
+    exact = max(float(tolerance), 1e-9)
+    points, middles = [curve.PointAtStart], []
+    try:
+        for segment in _segments(curve):
+            found = segment.TryGetPolyline()
+            if found[0]:
+                points.extend(list(found[1])[1:])
+                continue
+            fitted = segment.TryGetArc(rg.Arc.Unset, exact)
+            if not fitted[0]:
+                return None
+            arc = rg.ArcCurve(fitted[1])
+            if arc.PointAtStart.DistanceTo(segment.PointAtStart) > exact:
+                arc.Reverse()
+            along, inner = _arc_points(arc, exact)
+            middles.extend(len(points) + i for i in inner)
+            points.extend(along)
+    except Unsupported:
+        return None
+    if not middles or len(points) < 4:
+        return None
+    ring = [_xyz(frame, p) for p in points]
+    if math.dist(ring[0], ring[-1]) > 1e-6:
+        return None
+    ring[-1] = ring[0]  # closed exactly, not within noise
+    return tuple(ring), middles
+
+
 def _brep_parts(brep, frame, quality, tolerance):
     """A solid or surface face by face: a flat face is one polygon with its real edges
     and holes, and only curved faces are meshed. A building is then a handful of
     polygons; meshed as a whole it was hundreds, and QGIS redraws every one."""
-    parts = []
+    parts, arcs = [], set()
     for face in brep.Faces:
         if face.IsPlanar(tolerance):
-            outer, holes = None, []
+            outer, holes, rounds = None, [], []
             for loop in face.Loops:
                 kind = str(loop.LoopType)
                 if kind not in ("Outer", "Inner"):
                     continue
-                ring = _ring(loop, frame, quality, tolerance)
+                traced = _arc_ring(loop, frame, tolerance)
+                ring, middles = traced if traced else (_ring(loop, frame, quality, tolerance), [])
                 if kind == "Outer":
                     outer = ring
+                    rounds.insert(0, middles)
                 elif ring is not None:
                     holes.append(ring)
+                    rounds.append(middles)
             if outer is not None:
+                at = len(parts)
+                arcs.update((at, r, m) for r, middles in enumerate(rounds[:1 + len(holes)]) for m in middles)
                 parts.append((outer, *holes))
                 continue
         piece = face.DuplicateFace(False)
@@ -229,7 +270,7 @@ def _brep_parts(brep, frame, quality, tolerance):
         parts.extend(_faces(mesh, frame, offset))
         if len(parts) > MAX_FACES:
             break
-    return parts
+    return parts, arcs
 
 
 def _box_parts(geometry, frame):
@@ -448,11 +489,11 @@ def make_proxy(geometry, frame, tolerance, mode="surface", quality="standard", a
     if mode == "surface" and isinstance(geometry, (rg.Brep, rg.Extrusion)):
         brep = geometry.ToBrep() if isinstance(geometry, rg.Extrusion) else geometry
         try:
-            parts = _brep_parts(brep, frame, quality, tolerance) if brep is not None else []
+            parts, arcs = _brep_parts(brep, frame, quality, tolerance) if brep is not None else ([], ())
         except ProxyError:
-            parts = []  # the whole object is tried as one mesh below
+            parts, arcs = [], ()  # the whole object is tried as one mesh below
         if parts and len(parts) <= MAX_FACES:
-            return Proxy(_shape("polygon", parts))
+            return Proxy(_shape("polygon", parts, arcs))
     try:
         mesh, offset = _mesh_of(geometry, quality)
     except ProxyError:

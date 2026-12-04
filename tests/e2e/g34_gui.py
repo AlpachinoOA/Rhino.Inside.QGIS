@@ -368,6 +368,46 @@ def meshes_subds_and_blocks_are_exported_too():
     return {"features": layer.featureCount()}
 
 
+def solids_leaders_and_curved_faces_are_exported_in_3d():
+    import Rhino.Geometry as rg
+    from System.Collections.Generic import List
+
+    clear_rhino()
+    box = rg.Brep.CreateFromBox(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(10, 8, 5)))
+    sphere = rg.Brep.CreateFromSphere(rg.Sphere(rg.Point3d(30, 0, 5), 4))
+    keys = {}
+    for name, geometry in (("box", box), ("sphere", sphere)):
+        attributes = __import__("Rhino").DocObjects.ObjectAttributes()
+        attributes.SetUserString("name", name)
+        doc().Objects.AddBrep(geometry, attributes)
+    points = List[rg.Point2d]()
+    for x, y in ((50, 0), (55, 5), (60, 5)):
+        points.Add(rg.Point2d(x, y))
+    doc().Objects.AddLeader("note", rg.Plane.WorldXY, points.ToArray())
+    doc().Objects.AddTextDot("dot text", rg.Point3d(70, 0, 2))
+    path = os.path.join(WORK, "map", "threed.gpkg")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    report = run_export(list(doc().Objects), path)
+    notes = " | ".join(str(n) for n in report.Notes)
+    expect(report.Objects == 4, f"{report.Objects} of 4 exported: {notes}")
+    tops = {}
+    counts = {}
+    for file in [str(f) for f in report.Files]:
+        layer = read_with_qgis(file)
+        for feature in layer.getFeatures():
+            geometry = feature.geometry()
+            kind = file.rsplit("_", 1)[-1]
+            counts[kind] = counts.get(kind, 0) + 1
+            if "name" in layer.fields().names() and feature["name"] in ("box", "sphere"):
+                expect(QgsWkbTypes.hasZ(geometry.wkbType()), f"{feature['name']}: no heights in the file")
+                zs = [v.z() for v in geometry.vertices()]
+                tops[feature["name"]] = (min(zs), max(zs), len(list(geometry.parts())))
+    expect(abs(tops["box"][0] - ORIGIN[2]) < 1e-9 and abs(tops["box"][1] - (ORIGIN[2] + 5)) < 1e-9 and tops["box"][2] == 6, f"box {tops['box']}")
+    expect(tops["sphere"][1] - tops["sphere"][0] > 7.9 and tops["sphere"][2] > 20, f"sphere {tops['sphere']}")
+    expect(counts.get("lines.gpkg", 0) >= 1 and counts.get("points.gpkg", 0) >= 1, f"leader and text were not written: {counts}")
+    return {"box": tops["box"], "sphere faces": tops["sphere"][2]}
+
+
 def nothing_was_loaded_before_it_was_asked_for():
     names = [str(n) for n in ctx["before"]]
     expect("SharpProj" not in names and "RhinoQgis.Gis" not in names, f"loaded at start: {[n for n in names if 'Sharp' in n or 'Gis' in n]}")
@@ -377,5 +417,5 @@ def install():
     install_and_start()
 
 
-run([install, exporting_to_every_format_reads_back_in_qgis, meshes_subds_and_blocks_are_exported_too, exported_heights_are_exact_in_every_format, converting_to_longitude_latitude_matches_qgis,
+run([install, exporting_to_every_format_reads_back_in_qgis, meshes_subds_and_blocks_are_exported_too, solids_leaders_and_curved_faces_are_exported_in_3d, exported_heights_are_exact_in_every_format, converting_to_longitude_latitude_matches_qgis,
      reading_files_made_by_qgis_places_everything_exactly, a_round_trip_changes_nothing, a_big_file_comes_in_in_reasonable_time, the_import_window_plans_the_placement_and_an_import_can_be_redone, nothing_was_loaded_before_it_was_asked_for])

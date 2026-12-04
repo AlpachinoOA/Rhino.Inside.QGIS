@@ -65,7 +65,7 @@ The setup program is not code-signed, so Windows may warn you. It installs for y
 **Rhino on its own (no QGIS)**
 1. Type `RQProjectCrs`: choose the EPSG code and where Rhino's 0,0,0 lies, and tick *Also set the Earth Anchor Point*.
 2. Use **File > Import** (or `RQImportGis`, `RQImportCad`) and check the window: file system, Rhino's system, origin, and the line saying where the data lands.
-3. Export with `RQExportGis` or `RQExportCad`. **Open QGIS** in the panel starts QGIS with your selection loaded.
+3. Export with `RQExportGis` or `RQExportCad`.
 
 **In Grasshopper**: place **QGIS Samples** and right-click it: each example is built on your canvas, with a real layer name filled in, steps in coloured groups and an explanation. **Project CRS** and **Set Project CRS** work without QGIS.
 
@@ -132,7 +132,7 @@ Yes. They see ordinary layers with attributes, styles and 3D; the stored Rhino g
 <details>
 <summary><b>Can Rhino on its own be linked live to QGIS?</b></summary>
 
-No: the live link needs Rhino started from QGIS. A Rhino on its own can still import and export map files and CAD files, and its panel's **Open QGIS** button starts QGIS with your selection.
+No: the live link needs Rhino started from QGIS. A Rhino on its own can still import and export map files and CAD files.
 </details>
 
 <details>
@@ -148,7 +148,7 @@ More: [troubleshooting](docs/USER-GUIDE.md#troubleshooting).
 - Windows only. One link and one Rhino document at a time. QGIS 3.40 LTR; Rhino 8.32 is the only version run so far.
 - Rhino opened on .NET Framework skips the Rhino plugin, the map-file commands and the Grasshopper components (the QGIS link is not affected).
 - Rhino shares QGIS's thread, so long operations pause both (a live edit paused both for about 0.4 s on a 14,400-object model).
-- Map files get every Rhino type as map shapes: solids and closed meshes as their footprint, surfaces, meshes and SubDs as polygons, blocks opened into their objects.
+- Map files get every Rhino type as map shapes: every face of surfaces, solids, meshes and SubDs as 3D polygons (curved faces as small flat pieces), leaders as lines, text and dimensions as points with their text, blocks opened into their objects.
 The full list is in the [user guide](docs/USER-GUIDE.md#known-limits).
 
 ## Build from source

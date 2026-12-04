@@ -212,7 +212,9 @@ namespace RhinoQgis
                     if (!tables.TryGetValue(shape.Kind, out var table)) tables[shape.Kind] = table = new Table { Name = shape.Kind == Kind.Point ? "points" : shape.Kind == Kind.Line ? "lines" : "polygons", Kind = shape.Kind };
                     var keys = obj.Attributes.GetUserStrings();
                     var feature = new Feature { Shape = shape };
-                    rows.Add((table, feature, keys.AllKeys.Where(k => !k.StartsWith("rq_")).ToDictionary(k => k, k => keys[k] ?? "")));
+                    var pairs = keys.AllKeys.Where(k => !k.StartsWith("rq_")).ToDictionary(k => k, k => keys[k] ?? "");
+                    if (obj.Geometry is AnnotationBase written && !pairs.ContainsKey("text")) pairs["text"] = written.PlainText ?? "";
+                    rows.Add((table, feature, pairs));
                     table.Features.Add(feature);
                 }
                 report.Objects++;
@@ -291,32 +293,24 @@ namespace RhinoQgis
             yield return copy;
         }
 
-        private static Shape? MeshShape(Mesh mesh, double tolerance, List<string> notes)
+        /// <summary>One polygon per mesh face, with the heights the mesh has.</summary>
+        private static void AddMeshFaces(Shape shape, Mesh mesh)
         {
-            var shape = new Shape(Kind.Polygon);
-            var bottom = mesh.GetBoundingBox(true).Min.Z;
-            var closed = mesh.IsClosed;
-            var faces = new List<int[]>();
             for (var i = 0; i < mesh.Faces.Count; i++)
             {
                 var f = mesh.Faces[i];
                 var corners = f.IsQuad ? new[] { f.A, f.B, f.C, f.D } : new[] { f.A, f.B, f.C };
-                if (closed)
-                {   // a closed mesh is a solid: its footprint is the downward faces at the bottom
-                    var a = mesh.Vertices[corners[0]]; var b = mesh.Vertices[corners[1]]; var c = mesh.Vertices[corners[2]];
-                    var normal = Vector3d.CrossProduct(new Vector3d(b.X - a.X, b.Y - a.Y, b.Z - a.Z), new Vector3d(c.X - a.X, c.Y - a.Y, c.Z - a.Z));
-                    if (!normal.Unitize() || normal.Z > -0.99 || corners.Any(k => mesh.Vertices[k].Z > bottom + Math.Max(tolerance * 10, 1e-6))) continue;
-                }
-                faces.Add(corners);
-            }
-            if (closed && faces.Count == 0) for (var i = 0; i < mesh.Faces.Count; i++) { var f = mesh.Faces[i]; faces.Add(f.IsQuad ? new[] { f.A, f.B, f.C, f.D } : new[] { f.A, f.B, f.C }); }
-            foreach (var corners in faces)
-            {
                 var ring = new double[(corners.Length + 1) * 3];
-                for (var i = 0; i <= corners.Length; i++) { var v = mesh.Vertices[corners[i % corners.Length]]; ring[i * 3] = v.X; ring[i * 3 + 1] = v.Y; ring[i * 3 + 2] = v.Z; }
+                for (var k = 0; k <= corners.Length; k++) { var v = mesh.Vertices[corners[k % corners.Length]]; ring[k * 3] = v.X; ring[k * 3 + 1] = v.Y; ring[k * 3 + 2] = v.Z; }
                 shape.Parts.Add(new List<double[]> { ring });
             }
-            var note = "Meshes and SubDs are written as one polygon per face (a closed one as its footprint).";
+        }
+
+        private static Shape? MeshShape(Mesh mesh, List<string> notes)
+        {
+            var shape = new Shape(Kind.Polygon);
+            AddMeshFaces(shape, mesh);
+            var note = "Meshes and SubDs are written as one 3D polygon per mesh face.";
             if (shape.Parts.Count > 0 && !notes.Contains(note)) notes.Add(note);
             return shape.Parts.Count == 0 ? null : shape;
         }
@@ -340,8 +334,8 @@ namespace RhinoQgis
                     return new List<Shape> { line };
                 }
                 case Extrusion extrusion: return Shapes(extrusion.ToBrep(), tolerance, closedAsPolygons, notes);
-                case Mesh mesh: { var made = MeshShape(mesh, tolerance, notes); return made == null ? null : new List<Shape> { made }; }
-                case SubD subd: { var mesh = Mesh.CreateFromSubD(subd, 3); if (mesh == null) return null; var made = MeshShape(mesh, tolerance, notes); return made == null ? null : new List<Shape> { made }; }
+                case Mesh mesh: { var made = MeshShape(mesh, notes); return made == null ? null : new List<Shape> { made }; }
+                case SubD subd: { var mesh = Mesh.CreateFromSubD(subd, 3); if (mesh == null) return null; var made = MeshShape(mesh, notes); return made == null ? null : new List<Shape> { made }; }
                 case Surface surface: { var brep = surface.ToBrep(); return brep == null ? null : Shapes(brep, tolerance, closedAsPolygons, notes); }
                 case TextDot dot: return new List<Shape> { Shape.Point(dot.Point.X, dot.Point.Y, dot.Point.Z) };
                 case PointCloud cloud: return cloud.GetPoints().Select(p => Shape.Point(p.X, p.Y, p.Z)).ToList();
@@ -361,24 +355,47 @@ namespace RhinoQgis
                 case Brep brep:
                 {
                     var shape = new Shape(Kind.Polygon);
-                    var bottom = brep.GetBoundingBox(true).Min.Z;
-                    var flat = brep.Faces.Where(f => f.IsPlanar(tolerance)).ToList();
-                    var down = brep.IsSolid ? flat.Where(f => Math.Abs(f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid).Z) > 0.99 && f.GetBoundingBox(true).Max.Z <= bottom + Math.Max(tolerance * 10, 1e-6)).ToList() : flat;
-                    if (brep.IsSolid && down.Count == 0) down = flat;
-                    foreach (var face in down)
+                    var curved = false;
+                    foreach (var face in brep.Faces)
                     {
-                        var rings = new List<double[]>();
-                        foreach (var loop in face.Loops.OrderBy(l => l.LoopType == BrepLoopType.Outer ? 0 : 1))
-                        {
-                            if (loop.LoopType != BrepLoopType.Outer && loop.LoopType != BrepLoopType.Inner) continue;
-                            var loopCurve = loop.To3dCurve();
-                            var polyline = loopCurve == null ? null : Trace(loopCurve, tolerance, notes);
-                            if (polyline != null && polyline.Count >= 4) rings.Add(Flat(polyline, true));
+                        if (face.IsPlanar(tolerance))
+                        {   // exact outline and holes
+                            var rings = new List<double[]>();
+                            foreach (var loop in face.Loops.OrderBy(l => l.LoopType == BrepLoopType.Outer ? 0 : 1))
+                            {
+                                if (loop.LoopType != BrepLoopType.Outer && loop.LoopType != BrepLoopType.Inner) continue;
+                                var loopCurve = loop.To3dCurve();
+                                var polyline = loopCurve == null ? null : Trace(loopCurve, tolerance, notes);
+                                if (polyline != null && polyline.Count >= 4) rings.Add(Flat(polyline, true));
+                            }
+                            if (rings.Count > 0) shape.Parts.Add(rings);
                         }
-                        if (rings.Count > 0) shape.Parts.Add(rings);
+                        else
+                        {   // curved: small flat pieces whose corners lie on the surface
+                            using var piece = face.DuplicateFace(false);
+                            var meshes = piece == null ? null : Mesh.CreateFromBrep(piece, MeshingParameters.QualityRenderMesh);
+                            if (meshes != null) foreach (var mesh in meshes) { AddMeshFaces(shape, mesh); curved = true; }
+                        }
                     }
-                    if (brep.IsSolid && down.Count > 0) { var note = "Solids are written as their footprint (its flat faces at the bottom)."; if (!notes.Contains(note)) notes.Add(note); }
+                    if (curved) { var note = "Curved faces are written as small flat 3D polygons whose corners lie on the surface."; if (!notes.Contains(note)) notes.Add(note); }
                     return shape.Parts.Count == 0 ? null : new List<Shape> { shape };
+                }
+                case Leader leader:
+                {
+                    var points = leader.Points3D;
+                    if (points == null || points.Length < 2) return null;
+                    var line = new Shape(Kind.Line);
+                    var flat = new double[points.Length * 3];
+                    for (var i = 0; i < points.Length; i++) { flat[i * 3] = points[i].X; flat[i * 3 + 1] = points[i].Y; flat[i * 3 + 2] = points[i].Z; }
+                    line.Parts.Add(new List<double[]> { flat });
+                    return new List<Shape> { line };
+                }
+                case AnnotationBase annotation:
+                {   // text and dimensions: a point where they are, with their text in a "text" field
+                    var at = annotation.Plane.Origin;
+                    var note = "Text and dimensions are written as a point with their text in the field 'text'.";
+                    if (!notes.Contains(note)) notes.Add(note);
+                    return new List<Shape> { Shape.Point(at.X, at.Y, at.Z) };
                 }
                 default: return null;
             }

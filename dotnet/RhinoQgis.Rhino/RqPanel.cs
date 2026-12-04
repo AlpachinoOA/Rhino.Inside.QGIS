@@ -203,9 +203,7 @@ namespace RhinoQgis
                 Skin.Header("CAD files"),
                 Skin.Note("DWG and DXF, placed by this document's coordinate system."),
                 Button("Import DWG / DXF\u2026", () => Run("RQImportCad")),
-                Button("Export DWG / DXF\u2026", () => Run("RQExportCad")),
-                Skin.Header("QGIS"),
-                Button("Open QGIS with the selection", Actions.OpenQgis));
+                Button("Export DWG / DXF\u2026", () => Run("RQExportCad")));
         }
 
         /// <summary>Rhino started from QGIS has the whole panel; Rhino on its own has the two tabs that work. Checked on every tick, as the link may come up after the panel.</summary>

@@ -57,6 +57,7 @@ class LayersTab(QWidget):
                                              tr("Direction")])
         layout.addWidget(self.table)
         layout.addWidget(_button("refreshLayers", tr("Refresh"), self.refresh))
+        layout.addWidget(_button("rasterToRhino", tr("Send a raster to Rhino…"), self.ask_raster))
         changes = QHBoxLayout()
         for name, text, slot in (("addLinkedLayer", tr("Add layer\u2026"), self.ask_add),
                                  ("moveRhinoLayer", tr("Change Rhino layer\u2026"), self.ask_move),
@@ -109,6 +110,22 @@ class LayersTab(QWidget):
                 QMessageBox.warning(self, tr("Layers"), issues[-1].message)
         self.refresh()
         return ok
+
+    def ask_raster(self):
+        """An image layer of the QGIS project becomes a picture in Rhino, exactly placed. Sent when asked, not kept in step."""
+        names = [layer.name() for layer in QgsProject.instance().mapLayers().values()
+                 if layer.type() == QgsMapLayerType.RasterLayer and "_pictures" not in layer.source()]
+        if not names:
+            QMessageBox.information(self, tr("Raster"), tr("The QGIS project has no raster layer to send."))
+            return
+        name, ok = QInputDialog.getItem(self, tr("Send a raster to Rhino"),
+                                        tr("The raster appears in Rhino as a picture at its true position."),
+                                        sorted(set(names)), 0, False)
+        if not ok:
+            return
+        done = self._controller.raster("to_rhino", name=name)
+        if done is not None:
+            QMessageBox.information(self, tr("Raster"), done["report"])
 
     def ask_add(self):
         link = self._controller.link

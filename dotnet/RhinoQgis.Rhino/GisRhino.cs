@@ -325,7 +325,7 @@ namespace RhinoQgis
         /// (the link's coordinate system and origin). Files first (prefixed "file:"), then notes.</summary>
         public static List<string> WritePicturesForLink(RhinoDoc doc, string folder, string crsText, double[] origin)
         {
-            var pictures = doc.Objects.Where(o => o.IsPictureFrame && !o.IsDeleted && !o.IsHidden).ToList();
+            var pictures = doc.Objects.Where(o => o.IsPictureFrame && !o.IsDeleted && !o.IsHidden && string.IsNullOrEmpty(o.Attributes.GetUserString("rq_raster"))).ToList();
             var result = new List<string>();
             if (pictures.Count == 0) return result;
             using var model = Crs.Parse(crsText);

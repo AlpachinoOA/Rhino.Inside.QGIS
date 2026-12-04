@@ -175,6 +175,42 @@ def pictures_show_with_their_image_in_the_exact_place():
     return {"position error (m)": error}
 
 
+def a_qgis_raster_comes_to_rhino_and_does_not_bounce_back():
+    from osgeo import gdal, osr
+    from qgis.core import QgsProject, QgsRasterLayer
+    from rhino_inside_qgis import pictures
+    from rhino_inside_qgis.rhino_adapter.side import active_document
+
+    origin = link().settings.origin
+    crs = options_crs = link().settings.crs
+    west, north = origin[0] + 100.0, origin[1] + 200.0
+    path = os.path.join(WORK, "qgis_raster.tif")
+    dataset = gdal.GetDriverByName("GTiff").Create(path, 4, 3, 3, gdal.GDT_Byte)
+    dataset.SetGeoTransform((west, 10.0, 0.0, north, 0.0, -10.0))
+    reference = osr.SpatialReference()
+    reference.SetFromUserInput(crs if crs.startswith("EPSG") else "EPSG:32635")
+    dataset.SetProjection(reference.ExportToWkt())
+    for band in range(3):
+        dataset.GetRasterBand(band + 1).WriteArray(__import__("numpy").full((3, 4), 60 + band * 50, dtype="uint8"))
+    dataset = None
+    layer = QgsRasterLayer(path, "testraster", "gdal")
+    expect(layer.isValid(), "the test raster cannot be opened")
+    QgsProject.instance().addMapLayer(layer)
+    done = control().raster("to_rhino", name="testraster")
+    expect(done is not None and done["extent"], str(control().state.issues[-3:]))
+    document = active_document()
+    found = list(document.Objects.FindByUserString("rq_raster", "testraster", False))
+    expect(len(found) == 1 and found[0].IsPictureFrame, "the raster did not arrive as one picture")
+    box = found[0].Geometry.GetBoundingBox(True)
+    expect(abs(box.Min.X - 100.0) < 1e-6 and abs(box.Max.X - 140.0) < 1e-6 and abs(box.Max.Y - 200.0) < 1e-6
+           and abs(box.Min.Y - 170.0) < 1e-6, f"the picture lies at {box.Min} to {box.Max}")
+    before = len([l for l in QgsProject.instance().mapLayers().values() if isinstance(l, QgsRasterLayer)])
+    pictures.refresh(link())
+    after = len([l for l in QgsProject.instance().mapLayers().values() if isinstance(l, QgsRasterLayer)])
+    expect(before == after, "a picture that shows a QGIS raster was sent back to QGIS")
+    return {"extent": done["extent"]}
+
+
 def drawing_on_your_own_layer_keeps_syncing_live():
     import Rhino.Geometry as rg
 
@@ -359,6 +395,7 @@ def install():
 
 run([install, suggestions_when_the_project_is_in_degrees, typing_a_coordinate_system_gives_suggestions,
      one_click_links_the_models_own_layers, pictures_show_with_their_image_in_the_exact_place,
+     a_qgis_raster_comes_to_rhino_and_does_not_bounce_back,
      drawing_on_your_own_layer_keeps_syncing_live, a_saved_model_gets_a_file_name_and_go_live_works,
      a_model_in_map_coordinates_stays_where_it_is, mistakes_are_explained_and_change_nothing,
      an_empty_model_gets_drawing_layers, the_panel_offers_it_and_the_window_returns_the_choices])

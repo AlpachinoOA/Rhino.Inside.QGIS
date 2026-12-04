@@ -247,8 +247,8 @@ namespace RhinoQgis
     /// <summary>Text tabs with an underline under the current one.</summary>
     internal sealed class NavBar : Drawable
     {
-        private readonly string[] _tabs;
-        private readonly string[] _shown;
+        private string[] _tabs;
+        private string[] _shown;
         private int _index, _hover = -1;
         public event EventHandler? Changed;
 
@@ -267,6 +267,12 @@ namespace RhinoQgis
         {
             get => _index;
             set { if (value != _index && value >= 0 && value < _tabs.Length) { _index = value; Invalidate(); Changed?.Invoke(this, EventArgs.Empty); } }
+        }
+
+        /// <summary>A different set of tabs (Rhino on its own has fewer than Rhino inside QGIS); the first becomes current.</summary>
+        public void SetTabs(string[] tabs)
+        {
+            _tabs = tabs; _shown = (string[])tabs.Clone(); _index = 0; _hover = -1; Invalidate();
         }
 
         public void SetBadge(int tab, int count)

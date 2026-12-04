@@ -171,6 +171,31 @@ def the_windows_that_ask_for_a_coordinate_system_open_with_the_picker():
     expect(abs(float(dialog.Origin[0]) - 500000.0) < 1e-9, f"the window shows origin {list(dialog.Origin)}")
 
 
+def rhino_on_its_own_has_its_own_smaller_panel():
+    import System
+    from System.Reflection import BindingFlags
+
+    kind = ctx["gis"].GetType("RhinoQgis.RqPanel")
+    flags = BindingFlags.NonPublic | BindingFlags.Instance
+    key = "RhinoQgis.Bridge"
+    old = System.AppDomain.CurrentDomain.GetData(key)
+
+    def build():
+        return System.Activator.CreateInstance(kind, System.Array[System.Object]([System.UInt32(doc().RuntimeSerialNumber)]))
+
+    hosted = build()
+    expect(not kind.GetField("_alone", flags).GetValue(hosted), "the panel inside QGIS is in the stand-alone mode")
+    System.AppDomain.CurrentDomain.SetData(key, None)
+    try:
+        alone = build()
+        expect(kind.GetField("_alone", flags).GetValue(alone), "the panel of a Rhino on its own is not in the stand-alone mode")
+        expect(len(list(kind.GetField("_tabPages", flags).GetValue(alone))) == 2, "a Rhino on its own should have two tabs")
+        kind.GetMethod("ProbeTab").Invoke(alone, System.Array[System.Object]([System.Int32(1)]))
+        kind.GetMethod("ProbeTab").Invoke(alone, System.Array[System.Object]([System.Int32(0)]))
+    finally:
+        System.AppDomain.CurrentDomain.SetData(key, old)
+
+
 def objects_move_between_systems_like_qgis_says():
     from System import Activator, Array, Object
     from System.Collections.Generic import List
@@ -224,4 +249,4 @@ run([install_and_start, setting_the_project_crs_sets_the_earth_anchor_point_like
      a_dxf_in_map_coordinates_lands_next_to_rhinos_origin, a_dxf_export_writes_map_coordinates, objects_move_between_systems_like_qgis_says,
      new_links_start_from_the_document_and_the_document_follows_its_link, a_point_outside_the_system_is_refused_and_nothing_is_written,
      the_coordinate_system_is_in_the_saved_file, the_coordinate_system_list_finds_systems_by_number_and_words,
-     the_windows_that_ask_for_a_coordinate_system_open_with_the_picker])
+     the_windows_that_ask_for_a_coordinate_system_open_with_the_picker, rhino_on_its_own_has_its_own_smaller_panel])

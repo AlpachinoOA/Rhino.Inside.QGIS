@@ -17,7 +17,7 @@ namespace RhinoQgis
     public partial class RqPanel : Panel
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        private const int SyncTab = 0, PlaceTab = 1, ObjectTab = 2, KeysTab = 3, LayersTab = 4, ReviewTab = 5;
+        private const int SyncTab = 0, PlaceTab = 1, ObjectTab = 2, KeysTab = 3, LayersTab = 4, ReviewTab = 5, AloneTab = 6;
         private const int AutomaticSelectionLimit = 200;
 
         private readonly NavBar _nav = new NavBar("Sync", "Place", "Objects", "Keys", "Layers", "Review");
@@ -75,12 +75,15 @@ namespace RhinoQgis
         private readonly UITimer _timer = new UITimer { Interval = 0.7 };
         private string _shownState = "";
         private bool _updating;
+        private bool _alone, _modeKnown;                 // Rhino not started from QGIS: fewer tabs, only what works
+        private int[] _tabPages = { 0, 1, 2, 3, 4, 5 };   // which page each tab shows
+        private Control _positionGroup = null!;
 
         public RqPanel(uint documentSerialNumber)
         {
             BackgroundColor = Skin.Bg;
             MinimumSize = new Size(330, 460);
-            _pages = new[] { SyncPage(), PlacePage(), ObjectPage(), KeysPage(), LayersPage(), ReviewPage() };
+            _pages = new[] { SyncPage(), PlacePage(), ObjectPage(), KeysPage(), LayersPage(), ReviewPage(), AlonePage() };
             _nav.Changed += (s, e) => Guard(() => ShowPage(_nav.Index));
             var header = new TableLayout
             {
@@ -99,7 +102,7 @@ namespace RhinoQgis
             root.AddRow(_nav);
             root.Add(_host, yscale: true);
             Content = root;
-            ShowPage(SyncTab);
+            ApplyMode();
             _host.SizeChanged += (s, e) => ResizePage();
             _timer.Elapsed += (s, e) => Guard(Tick);
             Load += (s, e) => { _timer.Start(); RhinoDoc.SelectObjects += OnSelect; RhinoDoc.DeselectObjects += OnSelect; RhinoDoc.DeselectAllObjects += OnDeselectAll; Guard(Tick); };
@@ -171,16 +174,50 @@ namespace RhinoQgis
                 Skin.Note("Map files, CAD files and Grasshopper use it. Set it once; QGIS links start from it."),
                 Card(_projectNote),
                 Skin.Side(Button("Change…", ChangeProject), Button("Reproject layers…", ReprojectLayers)),
-                Skin.Header("Position the model on the map"),
-                Skin.Note("Pick a point in Rhino whose map coordinates you know, for example a surveyed corner, and type those coordinates. " +
-                          "The model may be drawn anywhere."),
-                _anchorNow,
-                Points("Point in Rhino", _model, Button("Pick in Rhino", () => Pick3(_model))),
-                Points("Its map coordinates (east, north, height)", _map),
-                Skin.Field("Rotate the model by", _twoPoints), _turnRow, _secondGroup,
-                Skin.Field("Linked objects", _keep,
-                    "Move on map: the Rhino model stays as drawn. Move model: map positions stay."),
-                earth, apply);
+                _positionGroup = Group(
+                    Skin.Header("Position the model on the map"),
+                    Skin.Note("Pick a point in Rhino whose map coordinates you know, for example a surveyed corner, and type those coordinates. " +
+                              "The model may be drawn anywhere."),
+                    _anchorNow,
+                    Points("Point in Rhino", _model, Button("Pick in Rhino", () => Pick3(_model))),
+                    Points("Its map coordinates (east, north, height)", _map),
+                    Skin.Field("Rotate the model by", _twoPoints), _turnRow, _secondGroup,
+                    Skin.Field("Linked objects", _keep,
+                        "Move on map: the Rhino model stays as drawn. Move model: map positions stay."),
+                    earth, apply));
+        }
+
+        /// <summary>Rhino on its own: what works without QGIS.</summary>
+        private Control AlonePage()
+        {
+            static void Run(string command) => Rhino.RhinoApp.RunScript("_" + command, true);
+            return PageOf(
+                Skin.Header("Rhino on its own"),
+                Skin.Note("This Rhino was not started from QGIS, so the live link is not available here. You can still bring map and CAD files in and out, " +
+                          "and set the coordinate system of this document (Map tab). For the live link, open QGIS, press Start Rhino in its Rhino.Inside panel, " +
+                          "and work in that Rhino."),
+                Skin.Header("Map files"),
+                Skin.Note("Shapefile, GeoJSON and GeoPackage."),
+                Button("Import map file\u2026", () => Actions.ImportMapFile()),
+                Button("Export selected objects\u2026", () => Run("RQExportGis")),
+                Skin.Header("CAD files"),
+                Skin.Note("DWG and DXF, placed by this document's coordinate system."),
+                Button("Import DWG / DXF\u2026", () => Run("RQImportCad")),
+                Button("Export DWG / DXF\u2026", () => Run("RQExportCad")),
+                Skin.Header("QGIS"),
+                Button("Open QGIS with the selection", Actions.OpenQgis));
+        }
+
+        /// <summary>Rhino started from QGIS has the whole panel; Rhino on its own has the two tabs that work. Checked on every tick, as the link may come up after the panel.</summary>
+        private void ApplyMode()
+        {
+            var alone = !Bridge.Connected;
+            if (_modeKnown && alone == _alone) return;
+            _modeKnown = true; _alone = alone;
+            _nav.SetTabs(alone ? new[] { "Files", "Map" } : new[] { "Sync", "Place", "Objects", "Keys", "Layers", "Review" });
+            _tabPages = alone ? new[] { AloneTab, PlaceTab } : new[] { 0, 1, 2, 3, 4, 5 };
+            _positionGroup.Visible = !alone;
+            ShowPage(0);
         }
 
         /// <summary>The document's coordinate system, shown in the header and on the Place tab. Cheap: it reads the document.</summary>
@@ -305,8 +342,9 @@ namespace RhinoQgis
         // -- state ------------------------------------------------------------------
         private void Tick()
         {
+            ApplyMode();
             RefreshState();
-            if (_selectionDirty && _nav.Index == ObjectTab && Visible)
+            if (!_alone && _selectionDirty && _nav.Index == ObjectTab && Visible)
             {
                 _selectionDirty = false;
                 var count = RhinoDoc.ActiveDoc?.Objects.GetSelectedObjects(false, false).Count() ?? 0;
@@ -332,6 +370,13 @@ namespace RhinoQgis
             {
                 if (!reply.Ok)
                 {
+                    if (_alone)
+                    {
+                        Dot(_rhino, "Rhino on its own: not started from QGIS", Skin.Muted);
+                        _link.Text = "The live link needs Rhino started from QGIS"; _link.TextColor = Skin.Muted;
+                        _summary.Text = _linkName.Text = "";
+                        return;
+                    }
                     Dot(_rhino, reply.Error, Skin.Bad);
                     _link.Text = _summary.Text = _linkName.Text = "";
                     foreach (var control in _needsLink) control.Enabled = false;
@@ -395,14 +440,15 @@ namespace RhinoQgis
         private void ShowPage(int index)
         {
             _nav.Index = index;
-            _current = _pages[index];
+            var page = _tabPages[Math.Min(index, _tabPages.Length - 1)];
+            _current = _pages[page];
             _host.Content = new Scrollable { Content = _current, Border = BorderType.None, BackgroundColor = Skin.Bg, ExpandContentWidth = true };
             ResizePage();
             if (!Bridge.Connected) return;
-            if (index == PlaceTab && !_anchorFilled) FillAnchor();
-            if (index == KeysTab && Linked()) RefreshAttributes();
-            if (index == LayersTab && Linked()) RefreshLayers();
-            if (index == ObjectTab) _selectionDirty = true;
+            if (page == PlaceTab && !_anchorFilled) FillAnchor();
+            if (page == KeysTab && Linked()) RefreshAttributes();
+            if (page == LayersTab && Linked()) RefreshLayers();
+            if (page == ObjectTab) _selectionDirty = true;
         }
 
         private void ResizePage()

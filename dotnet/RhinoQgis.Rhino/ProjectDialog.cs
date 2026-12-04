@@ -49,12 +49,11 @@ namespace RhinoQgis
         private readonly RhinoDoc _doc;
         private readonly CrsPicker _crs = new CrsPicker(false);
         private readonly TextBox _east = new TextBox(), _north = new TextBox(), _up = new TextBox();
-        private readonly CheckBox _anchor = new CheckBox { Text = "Also set Rhino's Earth Anchor Point from this", Checked = true };
         private readonly Label _info = new Label { Wrap = WrapMode.Word }, _problem = new Label { TextColor = Colors.Firebrick, Wrap = WrapMode.Word };
         private readonly Button _ok = new Button { Text = "Set" };
         public string Crs => _crs.Text.Trim();
         public double[] Origin => new[] { Num(_east), Num(_north), Num(_up) };
-        public bool WriteAnchor => _anchor.Checked == true;
+        public bool WriteAnchor => true;   // the Earth Anchor Point always follows the coordinate system
 
         private static double Num(TextBox box) => double.TryParse((box.Text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : double.NaN;
 
@@ -78,7 +77,6 @@ namespace RhinoQgis
                 if (found == null) return;
                 _crs.Text = found.Crs; _east.Text = found.Origin[0].ToString("R", CultureInfo.InvariantCulture);
                 _north.Text = found.Origin[1].ToString("R", CultureInfo.InvariantCulture); _up.Text = found.Origin[2].ToString("R", CultureInfo.InvariantCulture);
-                _anchor.Checked = false;
             };
             var cancel = new Button { Text = "Cancel" };
             cancel.Click += (s, e) => Close(false);
@@ -91,7 +89,8 @@ namespace RhinoQgis
             layout.AddRow(_crs);
             layout.AddRow(new Label { Text = "Where Rhino's 0,0,0 lies in that system (east, north, up)" });
             layout.AddRow(new TableLayout(new TableRow(_east, _north, _up)) { Spacing = new Size(6, 0) });
-            layout.AddRow(new TableLayout(new TableRow(_anchor, new TableCell(null, true), fromAnchor)) { Spacing = new Size(6, 0) });
+            layout.AddRow(new TableLayout(new TableRow(new TableCell(null, true), fromAnchor)) { Spacing = new Size(6, 0) });
+            layout.AddRow(new Label { Text = "Rhino's Earth Anchor Point is set to match.", TextColor = Colors.Gray });
             layout.AddRow(_info);
             layout.AddRow(_problem);
             layout.AddRow(new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) });

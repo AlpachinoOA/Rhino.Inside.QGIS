@@ -91,6 +91,8 @@ namespace RhinoQgis
             {
                 Orientation = Orientation.Vertical, Spacing = 1, Items = { _rhino, _link, _epsg },
             };
+            _epsg.Cursor = Cursors.Pointer;   // the document's coordinate system lives on the Place tab: a click goes there
+            _epsg.MouseDown += (s, e) => Guard(() => ShowPage(PlaceTab));
             var root = new DynamicLayout { Padding = new Padding(10, 8, 10, 6), Spacing = new Size(4, 6) };
             root.AddRow(header);
             root.AddRow(status);
@@ -187,7 +189,7 @@ namespace RhinoQgis
             var doc = Rhino.RhinoDoc.ActiveDoc;
             if (doc == null) return;
             var p = GisProject.Get(doc);
-            _epsg.Text = p.IsSet ? $"Coordinates: {p.Crs}" : "Coordinates: not set (Place tab)";
+            _epsg.Text = p.IsSet ? $"Coordinates: {p.Crs} (click to change)" : "Coordinates: not set (click to set)";
             _epsg.TextColor = p.IsSet ? Skin.Good : Skin.Muted;
             _projectNote.Text = !p.IsSet ? "Not set yet. Choose it now, or when a map file or CAD file comes in."
                 : $"{p.Crs}. Rhino's 0,0,0 is at {p.Origin[0]:0.###}, {p.Origin[1]:0.###}, {p.Origin[2]:0.###}."

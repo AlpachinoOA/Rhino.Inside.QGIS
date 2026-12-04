@@ -146,7 +146,7 @@ namespace RhinoQgis
         private readonly CrsPicker _fileCrs = new CrsPicker(true), _modelCrs = new CrsPicker(false, "Empty: the same as the file. Or type a number or words, for example 32635");
         private readonly TextBox _east = new TextBox(), _north = new TextBox(), _up = new TextBox();
         private readonly CheckBox _replace = new CheckBox { Text = "Replace what an earlier import put on the same layers" };
-        private readonly CheckBox _active = new CheckBox { Text = "Make this the document's coordinate system, and set Rhino's Earth Anchor Point" };
+        private readonly ProjectCrs _project;   // the document's own system: when set, it is not asked again here
         private readonly Label _summary = new Label { Wrap = WrapMode.Word }, _warning = new Label { TextColor = Colors.Firebrick, Wrap = WrapMode.Word };
         private readonly Button _ok = new Button { Text = "Import" };
         private bool _setting;
@@ -154,7 +154,7 @@ namespace RhinoQgis
 
         public GisImportDialog(RhinoDoc doc, GisRhino.Prepared prepared)
         {
-            _doc = doc; _prepared = prepared;
+            _doc = doc; _prepared = prepared; _project = GisProject.Get(doc);
             Title = "Import " + System.IO.Path.GetFileName(prepared.Path);
             Padding = new Padding(14);
             Resizable = false;
@@ -168,7 +168,6 @@ namespace RhinoQgis
             _replace.Text = there > 0 ? $"Replace the {there:N0} object(s) now on these layers (to redo a placement)" : _replace.Text;
             _replace.Enabled = there > 0;
             _replace.Checked = false;
-            _active.Checked = !GisProject.Get(doc).IsSet;   // when nothing is settled yet, ask (and offer to settle it)
             _fileCrs.TextChanged += (s, e) => Refresh();
             _modelCrs.TextChanged += (s, e) => Refresh();
             foreach (var box in new[] { _east, _north, _up }) box.TextChanged += (s, e) => Refresh();
@@ -183,12 +182,18 @@ namespace RhinoQgis
             layout.AddRow(new Label { Text = $"{prepared.Features:N0} shape(s) on {prepared.Tables.Count} layer(s): {layers}", Wrap = WrapMode.Word });
             layout.AddRow(new Label { Text = "Coordinate system of the file" });
             layout.AddRow(_fileCrs);
-            layout.AddRow(new Label { Text = "Coordinate system Rhino's numbers use (the data is converted to it)" });
-            layout.AddRow(_modelCrs);
-            layout.AddRow(new Label { Text = "Where Rhino's 0,0,0 lies in that system (east, north, up)" });
-            layout.AddRow(new TableLayout(new TableRow(_east, _north, _up, centre)) { Spacing = new Size(6, 0) });
+            if (_project.IsSet)
+            {   // set once for the document (RQProjectCrs or the panel's Map tab): shown here, not asked again
+                layout.AddRow(new Label { Text = $"Rhino's document uses {_project.Crs}; its 0,0,0 is at {_project.Origin[0]:0.###}, {_project.Origin[1]:0.###}, {_project.Origin[2]:0.###}. The data is converted to it. (Change it with RQProjectCrs.)", Wrap = WrapMode.Word, TextColor = Colors.Gray });
+            }
+            else
+            {
+                layout.AddRow(new Label { Text = "This document has no coordinate system yet. Choose the one Rhino's numbers will use; it becomes the document's, and Rhino's Earth Anchor Point is set to match." , Wrap = WrapMode.Word });
+                layout.AddRow(_modelCrs);
+                layout.AddRow(new Label { Text = "Where Rhino's 0,0,0 lies in that system (east, north, up)" });
+                layout.AddRow(new TableLayout(new TableRow(_east, _north, _up, centre)) { Spacing = new Size(6, 0) });
+            }
             layout.AddRow(_replace);
-            layout.AddRow(_active);
             layout.AddRow(_summary);
             layout.AddRow(_warning);
             layout.AddRow(new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) });
@@ -204,8 +209,8 @@ namespace RhinoQgis
         private bool Refresh(bool fill = false)
         {
             if (_setting) return false;
-            var options = new GisRhino.ImportOptions { FileCrs = _fileCrs.Text.Trim(), ModelCrs = _modelCrs.Text.Trim(), Replace = _replace.Checked == true, MakeActive = _active.Checked == true };
-            var e = Number(_east.Text); var n = Number(_north.Text); var u = Number(_up.Text);
+            var options = new GisRhino.ImportOptions { FileCrs = _fileCrs.Text.Trim(), ModelCrs = _project.IsSet ? _project.Crs : _modelCrs.Text.Trim(), Replace = _replace.Checked == true, MakeActive = !_project.IsSet };
+            var e = _project.IsSet ? _project.Origin[0] : Number(_east.Text); var n = _project.IsSet ? _project.Origin[1] : Number(_north.Text); var u = _project.IsSet ? _project.Origin[2] : Number(_up.Text);
             var halfWritten = new[] { _east.Text, _north.Text }.Any(t => (t ?? "").Trim().Length > 0) && (e == null || n == null);
             if (e != null && n != null) options.Origin = new[] { e.Value, n.Value, u ?? 0.0 };
             var plan = GisRhino.MakePlan(_doc, _prepared, options);

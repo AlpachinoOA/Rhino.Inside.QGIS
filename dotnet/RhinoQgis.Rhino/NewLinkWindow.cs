@@ -68,7 +68,8 @@ namespace RhinoQgis
             _typing.Elapsed += (s, e) => { _typing.Stop(); Search(); };
             _crs.TextChanged += (s, e) => { if (!_picking) { _typing.Stop(); _typing.Start(); } };
             _matches.SelectionChanged += (s, e) => Choose(_matches.SelectedIndex);
-            Shown += (s, e) => Search();
+            var fixedSystem = Reply.TextOf(options, "crsNote").StartsWith("from this Rhino document", StringComparison.Ordinal);
+            Shown += (s, e) => { if (!fixedSystem) Search(); };
             Closed += (s, e) => _typing.Stop();
 
             var browse = new FlatBtn("\u2026") { Width = 30 };
@@ -100,14 +101,22 @@ namespace RhinoQgis
             layout.AddRow(Skin.Header("Link file"));
             layout.AddRow(pathRow);
             layout.AddRow(Skin.Header("Coordinate system"));
-            layout.AddRow(_crs);
-            layout.AddRow(_matches);
-            layout.AddRow(_crsDetails);
-            layout.AddRow(Skin.Note("Filled in " + Reply.TextOf(options, "crsNote") + ". Rhino units: " +
-                                    Reply.TextOf(options, "units") + "."));
-            layout.AddRow(Skin.Header("Where is Rhino's 0,0,0 on the map?"));
-            layout.AddRow(Skin.Side(_origin[0], _origin[1], _origin[2]));
-            layout.AddRow(Skin.Note("Filled in: " + Reply.TextOf(options, "originNote") + "."));
+            if (fixedSystem)
+            {   // set once for the document: used here, changed on the Map tab
+                layout.AddRow(Skin.Note($"Using {_crs.Text.Trim()}. Rhino's 0,0,0 is at {_origin[0].Text}, {_origin[1].Text}, {_origin[2].Text} (units: {Reply.TextOf(options, "units")}). " +
+                                        "This is the coordinate system of this Rhino document. Change it on the Map tab."));
+            }
+            else
+            {
+                layout.AddRow(_crs);
+                layout.AddRow(_matches);
+                layout.AddRow(_crsDetails);
+                layout.AddRow(Skin.Note("Filled in " + Reply.TextOf(options, "crsNote") + ". Rhino units: " +
+                                        Reply.TextOf(options, "units") + "."));
+                layout.AddRow(Skin.Header("Where is Rhino's 0,0,0 on the map?"));
+                layout.AddRow(Skin.Side(_origin[0], _origin[1], _origin[2]));
+                layout.AddRow(Skin.Note("Filled in: " + Reply.TextOf(options, "originNote") + "."));
+            }
             layout.AddRow(Skin.Header("QGIS layers"));
             layout.AddRow(Skin.Field("Compact mode", _compact,
                 "At most three QGIS layers (points, lines, polygons) instead of one per Rhino layer. Each feature keeps its Rhino layer name; the QGIS legend shows and hides Rhino layers."));

@@ -49,6 +49,7 @@ Use this project when Rhino and QGIS run on one machine and you want them to sta
 
 1. Download `RhinoInsideQGIS-Setup-0.3.0.exe` from the [latest release](../../releases/latest), or [build it](#build-from-source).
 2. Close QGIS and Rhino, then run it. No administrator rights are needed.
+3. In Rhino type `SetDotNetRuntime`, choose **NetCore**, and restart Rhino. The plug-in runs on .NET, not .NET Framework; Rhino ignores it otherwise.
 
 <div align="center"><img src="docs/images/setup.png" alt="The setup window: welcome, components and finish" width="900"></div>
 

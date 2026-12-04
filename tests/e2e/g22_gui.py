@@ -180,7 +180,7 @@ def pictures_of_the_rhino_panel():
         obj.Select(True)
     kind.GetMethod("ProbeTab").Invoke(panel, System.Array[System.Object]([System.Int32(2)]))
     kind.GetMethod("RefreshSelection", flags).Invoke(panel, None)
-    kind.GetMethod("ProbeTab").Invoke(panel, System.Array[System.Object]([System.Int32(3)]))
+    kind.GetMethod("RefreshAttributes", flags).Invoke(panel, None)   # the key list is on the Objects tab now
     wait(1.0)
     listing = kind.GetField("_attributes", flags).GetValue(panel)
     getattr(listing, "__implementation__", listing).SelectRow(0)

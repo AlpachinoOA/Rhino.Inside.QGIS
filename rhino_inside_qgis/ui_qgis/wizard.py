@@ -135,10 +135,10 @@ class NewLinkDialog(QWizard):
         suggest = QPushButton(tr("Suggest origin from the chosen layers"))
         suggest.clicked.connect(self.suggest_origin)
         form.addRow("", suggest)
-        if settled is not None:  # set once for the document: used here, changed in Rhino's panel (Place tab)
+        if settled is not None:  # set once for the document: used here, changed in Rhino's panel (Map tab)
             for widget in (self.crs, *self.origin, suggest):
                 widget.setEnabled(False)
-            form.addRow("", _note(tr("This is the coordinate system of the Rhino document. Change it in Rhino's panel, on the Place tab.")))
+            form.addRow("", _note(tr("This is the coordinate system of the Rhino document. Change it in Rhino's panel, on the Map tab.")))
         page.body.addLayout(form)
         page.body.addWidget(_note(tr("Already drawn near 0,0,0, or turned to project north? Choose any origin "
                                      "now and use Place model on map after the link is made.")))

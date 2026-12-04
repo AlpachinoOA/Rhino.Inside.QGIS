@@ -11,16 +11,16 @@ using Rhino;
 namespace RhinoQgis
 {
     /// <summary>The dockable panel (docs/06-UI.md). It only displays and forwards.
-    /// Tabs: Sync, Place (anchor and arcs), Object, Keys (attribute list), Layers, Review
+    /// Tabs: Link, Map (document system and placement), Objects (selected values and the key list), Layers, Problems
     /// (conflicts and issues).</summary>
     [Guid("6b1f0a6e-2b3d-4d0e-9a6c-0f7a4c9b51d2")]
     public partial class RqPanel : Panel
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        private const int SyncTab = 0, PlaceTab = 1, ObjectTab = 2, KeysTab = 3, LayersTab = 4, ReviewTab = 5, AloneTab = 6;
+        private const int SyncTab = 0, PlaceTab = 1, ObjectTab = 2, KeysTab = 2, LayersTab = 3, ReviewTab = 4, AloneTab = 5;   // the key list is part of the Objects tab
         private const int AutomaticSelectionLimit = 200;
 
-        private readonly NavBar _nav = new NavBar("Sync", "Place", "Objects", "Keys", "Layers", "Review");
+        private readonly NavBar _nav = new NavBar("Link", "Map", "Objects", "Layers", "Problems");
         private readonly Panel _host = new Panel { BackgroundColor = Skin.Bg };
         private readonly Control[] _pages;
         private Control? _current;
@@ -76,14 +76,14 @@ namespace RhinoQgis
         private string _shownState = "";
         private bool _updating;
         private bool _alone, _modeKnown;                 // Rhino not started from QGIS: fewer tabs, only what works
-        private int[] _tabPages = { 0, 1, 2, 3, 4, 5 };   // which page each tab shows
+        private int[] _tabPages = { 0, 1, 2, 3, 4 };   // which page each tab shows
         private Control _positionGroup = null!;
 
         public RqPanel(uint documentSerialNumber)
         {
             BackgroundColor = Skin.Bg;
             MinimumSize = new Size(330, 460);
-            _pages = new[] { SyncPage(), PlacePage(), ObjectPage(), KeysPage(), LayersPage(), ReviewPage(), AlonePage() };
+            _pages = new[] { SyncPage(), PlacePage(), ObjectsAndKeysPage(), LayersPage(), ReviewPage(), AlonePage() };
             _nav.Changed += (s, e) => Guard(() => ShowPage(_nav.Index));
             var header = new TableLayout
             {
@@ -94,7 +94,7 @@ namespace RhinoQgis
             {
                 Orientation = Orientation.Vertical, Spacing = 1, Items = { _rhino, _link, _epsg },
             };
-            _epsg.Cursor = Cursors.Pointer;   // the document's coordinate system lives on the Place tab: a click goes there
+            _epsg.Cursor = Cursors.Pointer;   // the document's coordinate system lives on the Map tab: a click goes there
             _epsg.MouseDown += (s, e) => Guard(() => ShowPage(PlaceTab));
             var root = new DynamicLayout { Padding = new Padding(10, 8, 10, 6), Spacing = new Size(4, 6) };
             root.AddRow(header);
@@ -141,12 +141,10 @@ namespace RhinoQgis
             return PageOf(
                 _start, _newLink,
                 Skin.Header("Live link"), _live,
-                Skin.Field("Direction", _direction),
+                Skin.Field("Live direction", _direction),
                 Skin.Field("Mirror selection", _selectionSync),
                 Skin.Header("Sync once"), preview, Skin.Side(push, pull), fields,
                 Card(_summary), _useFile,
-                Skin.Header("Bring in data"),
-                Button("Import map file…", ImportShapefile),
                 Skin.Header("Link file"),
                 Skin.Side(Button("Open link…", Actions.OpenLink), close),
                 Skin.Side(Button("Open QGIS", Actions.OpenQgis), history));
@@ -212,13 +210,13 @@ namespace RhinoQgis
             var alone = !Bridge.Connected;
             if (_modeKnown && alone == _alone) return;
             _modeKnown = true; _alone = alone;
-            _nav.SetTabs(alone ? new[] { "Files", "Map" } : new[] { "Sync", "Place", "Objects", "Keys", "Layers", "Review" });
-            _tabPages = alone ? new[] { AloneTab, PlaceTab } : new[] { 0, 1, 2, 3, 4, 5 };
+            _nav.SetTabs(alone ? new[] { "Files", "Map" } : new[] { "Link", "Map", "Objects", "Layers", "Problems" });
+            _tabPages = alone ? new[] { AloneTab, PlaceTab } : new[] { 0, 1, 2, 3, 4 };
             _positionGroup.Visible = !alone;
             ShowPage(0);
         }
 
-        /// <summary>The document's coordinate system, shown in the header and on the Place tab. Cheap: it reads the document.</summary>
+        /// <summary>The document's coordinate system, shown in the header and on the Map tab. Cheap: it reads the document.</summary>
         private void RefreshProject()
         {
             var doc = Rhino.RhinoDoc.ActiveDoc;
@@ -308,8 +306,9 @@ namespace RhinoQgis
             Needs(refresh, _layerDirection, _autoSave, move, unlink, add, accuracy);
             return PageOf(
                 Skin.Header("Linked layers"), _layers, _layerList, refresh,
-                Skin.Field("Direction", _layerDirection),
+                Skin.Field("Direction of this layer", _layerDirection),
                 Skin.Header("Change the link"),
+                Button("Import map file…", ImportShapefile),
                 _layerPath, Skin.Side(move, unlink), Skin.Side(_newFamily, add),
                 Skin.Header("Display and saving"),
                 Skin.Field("Curve accuracy (mm)", Skin.Side(_accuracy, accuracy),

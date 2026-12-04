@@ -126,6 +126,9 @@ namespace RhinoQgis
         private List<JsonElement> _rows = new List<JsonElement>();
         private List<JsonElement> _shownRows = new List<JsonElement>();
 
+        /// <summary>The Objects tab: the values of the selected objects, then the list of every key in the link.</summary>
+        private Control ObjectsAndKeysPage() => Group(ObjectPage(), KeysPage());
+
         private Control KeysPage()
         {
             _keySearch.TextChanged += (s, e) => ShowRows();
@@ -161,7 +164,7 @@ namespace RhinoQgis
             };
             Needs(add, _approveAll, more, save, _approve, settings, merge, delete);
             return PageOf(
-                Skin.Header("Keys of the whole link"), Skin.Note("Settings for every key: its type, layer and sync direction. To edit values of the selected objects, use the Objects tab."), Skin.Side(add, _approveAll, more), _pending, _keySearch, _attributes,
+                Skin.Header("Keys of the whole link"), Skin.Note("Settings for every key: its type, layer and sync direction."), Skin.Side(add, _approveAll, more), _pending, _keySearch, _attributes,
                 _editKey);
         }
 

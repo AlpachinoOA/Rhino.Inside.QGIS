@@ -205,7 +205,7 @@ def suggested_origin(crs_text, box, metres_per_model_unit):
         if here is not None and math.isfinite(here.x()) and math.isfinite(here.y()) \
                 and (abs(here.x()) > 1000 or abs(here.y()) > 1000):
             return ((round(here.x() / 100) * 100.0, round(here.y() / 100) * 100.0, 0.0),
-                    "the middle of the QGIS map; place the model exactly later on the Place tab")
+                    "the middle of the QGIS map; place the model exactly later on the Map tab")
     return (0.0, 0.0, 0.0), "type where Rhino's 0,0,0 is, or place the model later on the Place tab"
 
 

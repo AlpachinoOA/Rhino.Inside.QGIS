@@ -86,12 +86,12 @@ class AppState:
         if self.link is LinkStatus.NONE:
             return "Next: make a link. On the Link tab choose New link, or open one you made before."
         if self.link is LinkStatus.ERROR:
-            return "The link has a problem. See the Issues tab."
+            return "The link has a problem. See the Problems tab."
         if self.link is LinkStatus.PAUSED:
             return "Live sync is paused. Press Go live on the Link tab to carry on."
         if self.link is LinkStatus.MANUAL:
             return "Next: press Go live on the Link tab, or use Pull and Push to move changes yourself."
-        return "Live: draw in Rhino or edit in QGIS and the other side follows. Anything left behind is on the Issues tab."
+        return "Live: draw in Rhino or edit in QGIS and the other side follows. Anything left behind is on the Problems tab."
 
     @property
     def link_text(self) -> str:

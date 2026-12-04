@@ -47,11 +47,11 @@ class RhinoDock(QDockWidget):
         self.link_tab = LinkTab(controller, iface)
         tabs.addTab(self.link_tab, tr("Link"))
         self.attributes_tab = AttributesTab(controller)
-        tabs.addTab(self.attributes_tab, tr("Attributes"))
+        tabs.addTab(self.attributes_tab, tr("Keys"))
         self.layers_tab = LayersTab(controller)
         tabs.addTab(self.layers_tab, tr("Layers"))
         self.issues_tab = IssuesTab(controller, actions.export_diagnostics, actions.show_in)
-        tabs.addTab(self.issues_tab, tr("Issues"))
+        tabs.addTab(self.issues_tab, tr("Problems"))
         self.settings_tab = SettingsTab(controller, settings, actions.log_file, actions)
         tabs.addTab(self.settings_tab, tr("Settings"))
         self.tabs = tabs
@@ -185,7 +185,7 @@ class RhinoDock(QDockWidget):
         self.issues_tab.render(state)
         count = len(state.issues)
         self.tabs.setTabText(self.tabs.indexOf(self.issues_tab),
-                             tr("Issues") + (f" ({count})" if count else ""))
+                             tr("Problems") + (f" ({count})" if count else ""))
         self.start_button.setEnabled(state.can_start)
         for button in (self.show_button, self.grasshopper_button):
             button.setEnabled(state.is_running)

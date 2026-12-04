@@ -133,7 +133,7 @@ def install_start_and_check_tabs():
     instance().installFromZipFile(ZIP)
     QgsProject.instance().setCrs(QgsCoordinateReferenceSystem("EPSG:32635"))
     titles = [dock().tabs.tabText(i) for i in range(dock().tabs.count())]
-    expect(titles == ["Session", "Link", "Attributes", "Layers", "Issues", "Settings"], str(titles))
+    expect(titles == ["Session", "Link", "Keys", "Layers", "Problems", "Settings"], str(titles))
     expect(control().start_rhino(), str(control().state))
     folder = os.path.dirname(sys.modules[NAME].__file__)
     ctx["rhp"] = os.path.join(folder, "rhino", "RhinoQgis.Rhino.rhp")
@@ -362,7 +362,7 @@ def compiled_panel_against_the_bridge():
 
     plugin().panel_host.disconnect()
     wait(1.5)
-    expect("not connected" in member("_rhino").Text, member("_rhino").Text)
+    expect("not started from QGIS" in member("_rhino").Text, member("_rhino").Text)
     plugin().panel_host.connect()
     wait(1.5)
     expect(member("_rhino").Text.startswith("Rhino: Running"))
@@ -387,7 +387,7 @@ def shoot(panel, form, kind):
     form.ClientSize = drawing.Size(380, 900)
     folder = os.path.join(os.environ["RQ_REPO"], "spikes", "results", "panel")
     os.makedirs(folder, exist_ok=True)
-    names = ("sync", "place", "object", "keys", "layers", "review")
+    names = ("link", "map", "objects", "layers", "problems")
     for number, name in enumerate(names):
         kind.GetMethod("ProbeTab").Invoke(panel, System.Array[System.Object]([System.Int32(number)]))
         wait(1.0)

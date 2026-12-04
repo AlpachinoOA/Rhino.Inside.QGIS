@@ -41,7 +41,7 @@ In Rhino started from QGIS, run `RQPanel` and press **New link from this model�
 - **Coordinate system box:** type a number or name (`326`, `TUREF TM30`) and click a suggestion to see its units and area. A dot marks systems made for the area on your QGIS map.
 - For an existing link: QGIS **Layers** tab → **Sync everything drawn in Rhino, on any layer**.
 - **Coordinate system:** your QGIS project's, if it is projected; otherwise a suggested UTM zone to check.
-- **Rhino's 0,0,0:** the middle of the QGIS map, or 0,0 if your model is already in map coordinates. Place it exactly later on the **Place** tab.
+- **Rhino's 0,0,0:** the middle of the QGIS map, or 0,0 if your model is already in map coordinates. Place it exactly later on the **Map** tab.
 - The link file is saved next to your `.3dm` (save the model first, or choose a file).
 
 ## Make a link in QGIS
@@ -97,7 +97,7 @@ Every Rhino document can have one **active coordinate system** (an EPSG code) an
 - **`RQProjectCrs`** opens a window: the coordinate system, where Rhino's 0,0,0 lies (east, north, up), and a tick to also set the Earth Anchor Point (latitude and longitude of that point, and the direction of true north in the model, so the grid convergence is right). **From the Earth Anchor Point** reads a document that already has one (its UTM zone and position) as a suggestion. Checked against QGIS: the anchor's latitude, longitude and true-north direction match QGIS's own conversion.
 - **When it is not set**, you are asked each time: the import window shows the file's system and offers to make the choice the document's (ticked while nothing is set), export asks for it, and `RQImportCad` opens the window first.
 - **`RQImportCad`** imports a DWG or DXF through Rhino's own importer, asks which coordinate system the file's numbers are in (empty: the document's), then places it: a file in absolute map coordinates is moved next to Rhino's 0,0,0; a file in another system is reprojected (a fitted rotation, scale and shift, with the largest error shown). Rhino's own DXF/DWG options still apply. Heights follow the origin height and the unit.
-- **In the panel:** the header always shows the active coordinate system; on the **Place** tab, **Change…** opens the same window as `RQProjectCrs`, and **Reproject layers…** moves the objects of ticked layers from the coordinate system (and zero point) their numbers are in now into the document's. Moving is exact for points and a fitted rotation, scale and shift for the rest, with the largest error shown. It does not touch the QGIS link: use *Coordinate system…* on the Link tab for a linked model.
+- **In the panel:** the header always shows the active coordinate system; on the **Map** tab, **Change…** opens the same window as `RQProjectCrs`, and **Reproject layers…** moves the objects of ticked layers from the coordinate system (and zero point) their numbers are in now into the document's. Moving is exact for points and a fitted rotation, scale and shift for the rest, with the largest error shown. It does not touch the QGIS link: use *Coordinate system…* on the Link tab for a linked model.
 - **QGIS links and the document agree:** a new link (from Rhino's window or from QGIS) starts from the document's coordinate system and origin, and when a link is made or opened, its system and origin become the document's.
 - **`RQExportCad`** writes the selected objects to a DWG or DXF in map coordinates (or another coordinate system you give), from copies, so the document is not changed. Rhino's own DXF/DWG options still apply.
 - **Grasshopper:** group **Coordinates** has **Project CRS** (reads the system, origin, latitude, longitude and elevation) and **Set Project CRS** (EPSG, an origin or latitude and longitude, an Anchor switch and an Apply switch; nothing changes until Apply is on). They need no QGIS and no link.
@@ -114,7 +114,7 @@ Rhino can read and write shapefiles, GeoJSON and GeoPackages on its own, with no
 - **Limits:** a GeoPackage is written one layer per file; heights move only by the origin height and the unit; meshes, SubDs and blocks are skipped with a note. The commands report what was left out.
 
 ## Import a shapefile
-**In Rhino** (*File -> Import* and choose ESRI Shapefile, the Sync tab's **Import shapefile**, or command `RQImportShp`). Rhino must have been opened from QGIS. *File -> Import* offers the type after the new plug-in has loaded once:
+**In Rhino** (*File -> Import* and choose ESRI Shapefile, the Layers tab's **Import map file**, or command `RQImportShp`). Rhino must have been opened from QGIS. *File -> Import* offers the type after the new plug-in has loaded once:
 - **With a link open**, the file becomes a new linked layer in the link's coordinate system, on the Rhino layer `Imported::<name>`.
 - **Without a link**, its features become Rhino objects on `Imported::<name>`, each attribute written as a Rhino key-value. If the coordinates are far from 0,0, Rhino's 0,0 is moved to the data; this is saved in the Rhino file so that later imports line up.
 
@@ -161,12 +161,11 @@ If you move or reshape a display copy in QGIS, it is not sent to Rhino and is re
 
 | Tab | Use it to |
 |---|---|
-| Sync | go live, sync once (QGIS → Rhino or Rhino → QGIS), start a link, import a shapefile |
-| Place | put the model on the map, turn polylines into arcs |
-| Objects | see and edit the key-values of the selected objects as a table: click a row, change the value, press Enter. A new name in the key box adds a key to all of them. Rename keeps each object's own value. |
-| Keys | add, approve, rename, retype or delete the link's keys. Click a key, change it, **Save changes**. |
-| Layers | linked layers, their directions, curve accuracy, auto-save |
-| Review | conflicts and issues |
+| Link | go live, sync once (QGIS → Rhino or Rhino → QGIS), start, open or close a link |
+| Map | the document's coordinate system, put the model on the map |
+| Objects | see and edit the key-values of the selected objects as a table: click a row, change the value, press Enter. A new name in the key box adds a key to all of them. Rename keeps each object's own value. Below it, the link's keys (add, approve, rename, retype, merge or delete) and Arcify. |
+| Layers | linked layers, their directions, import a map file, curve accuracy, auto-save |
+| Problems | conflicts and issues |
 
 ## Sync
 - **Preview** shows what would change. **Push** sends QGIS to Rhino; **Pull** brings Rhino to QGIS.
@@ -208,7 +207,7 @@ Open Grasshopper **from QGIS** so that the **QGIS** tab is there. Start with **Q
 | Add a field in QGIS | the Rhino panel lists it for selected objects; objects get the key once it has a value |
 | Delete a field in QGIS **and save the layer** | the key is removed from the Rhino objects |
 | Remove a key from **all** Rhino objects of a layer | the field is removed from QGIS (keys you gave a type or settings stay) |
-| Delete a key in the panel's Keys tab | both sides |
+| Delete a key in the panel's Objects tab | both sides |
 
 With the live link this happens at once; otherwise at the next push or pull. A new link made in QGIS now adds new keys automatically; an existing link keeps its setting (*Attributes* tab, "New keys and fields").
 

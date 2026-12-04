@@ -156,6 +156,10 @@ Coordinates stay exact at any distance, but Rhino draws and models poorly many k
 
 If you move or reshape a display copy in QGIS, it is not sent to Rhino and is restored at the next sync. Do not use display copies of 3D shapes for area or overlay analysis.
 
+## Coordinates and pictures in a link
+- **Same place, same numbers:** Rhino's x, y are the map's east, north **minus Rhino's 0,0,0 position on the map** (shown when you create the link and on the Map tab). Choose 0, 0 there to read identical numbers in both programs, or keep a point near your site so Rhino draws precisely. Rhino's Earth Anchor Point is set to the latitude and longitude of that 0,0,0 when the link is made.
+- **Pictures:** a Rhino picture shows in QGIS with its image, exactly placed, as a raster layer in the group *Rhino pictures* (files beside the link file, in `<link name>_pictures`). It follows the picture on each sync. A tilted picture is left out, because a map picture must lie level.
+
 ## The Rhino panel
 **QGIS Link** is docked in Rhino; it opens when you press **Start Rhino** or **Show Rhino** in QGIS (command `RQPanel`).
 

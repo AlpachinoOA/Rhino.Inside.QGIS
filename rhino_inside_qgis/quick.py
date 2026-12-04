@@ -184,8 +184,16 @@ def suggested_crs():
     """(authority code or "", note). The project's system when it is projected, else the
     UTM zone under the middle of the QGIS map."""
     project = QgsProject.instance().crs()
+    elsewhere = False
     if _usable(project):
-        return project.authid(), "from the QGIS project"
+        here = _view_degrees()
+        try:
+            area = project.bounds()
+            elsewhere = here is not None and not area.isEmpty() and not area.contains(QgsPointXY(here[0], here[1]))
+        except Exception:
+            elsewhere = False
+        if not elsewhere:
+            return project.authid(), "from the QGIS project"
     centre, source = _view_centre()
     if centre is not None and source.isValid():
         try:
@@ -198,6 +206,8 @@ def suggested_crs():
             zone = int((degrees.x() + 180) // 6) % 60 + 1
             code = f"EPSG:{(32600 if degrees.y() >= 0 else 32700) + zone}"
             why = ""
+            if elsewhere:
+                why = f"your QGIS project uses {project.authid()}, which is made for another area than your map, so "
             if project.isValid() and vcrs.horizontal(project).isGeographic():
                 why = f"your QGIS project uses {project.authid()} (degrees), which has no lengths for Rhino, so "
             return code, why + "the UTM zone under " + _place_name() + ": check it"
@@ -262,9 +272,47 @@ def document_system(document):
 
 
 def remember_system(document, crs_text, origin):
-    """Makes this the document's coordinate system, so that map files, CAD files and new links agree with it."""
+    """Makes this the document's coordinate system, so that map files, CAD files and new links agree with it. Rhino's
+    Earth Anchor Point follows: the latitude and longitude of Rhino's 0,0,0 and the direction of true north."""
     document.Strings.SetString(DOCUMENT_CRS, str(crs_text))
     document.Strings.SetString(DOCUMENT_ORIGIN, ",".join(repr(float(v)) for v in origin))
+    try:
+        set_earth_anchor(document, crs_text, origin)
+    except Exception:   # the anchor is a convenience for other tools; the link itself never depends on it
+        pass
+
+
+def set_earth_anchor(document, crs_text, origin):
+    import Rhino
+    import Rhino.DocObjects  # noqa: F401
+    import Rhino.Geometry as rg
+
+    crs = vcrs.horizontal(vcrs.from_text(crs_text))
+    geographic = QgsCoordinateReferenceSystem("EPSG:4326")
+    if not crs.isValid() or crs.isGeographic():
+        return
+    down = QgsCoordinateTransform(crs, geographic, QgsProject.instance())
+    up = QgsCoordinateTransform(geographic, crs, QgsProject.instance())
+    east, north = float(origin[0]), float(origin[1])
+    at = down.transform(QgsPointXY(east, north))
+    if not (math.isfinite(at.x()) and math.isfinite(at.y())) or abs(at.y()) > 90 or abs(at.x()) > 180:
+        return
+    step = up.transform(QgsPointXY(at.x(), at.y() + 0.001))   # a step north along the meridian, back on the map
+    direction = rg.Vector3d(step.x() - east, step.y() - north, 0.0)
+    if direction.IsTiny():
+        direction = rg.Vector3d.YAxis
+    direction.Unitize()
+    height = float(origin[2]) if len(origin) > 2 else 0.0
+    anchor = document.EarthAnchorPoint
+    anchor.EarthBasepointLatitude = at.y()
+    anchor.EarthBasepointLongitude = at.x()
+    anchor.EarthBasepointElevation = height
+    anchor.EarthBasepointElevationZero = (Rhino.DocObjects.BasepointZero.GroundLevel if height == 0
+                                          else Rhino.DocObjects.BasepointZero.MeanSeaLevel)
+    anchor.ModelBasePoint = rg.Point3d(0.0, 0.0, 0.0)
+    anchor.ModelNorth = direction
+    anchor.ModelEast = rg.Vector3d(direction.Y, -direction.X, 0.0)
+    document.EarthAnchorPoint = anchor
 
 
 def options():

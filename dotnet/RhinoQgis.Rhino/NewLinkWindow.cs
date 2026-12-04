@@ -118,7 +118,7 @@ namespace RhinoQgis
                     summary.Text = _crs.Text.Trim().Length == 0
                         ? "No coordinate system could be chosen for you: pick one below."
                         : $"Map coordinate system: {_crs.Text.Trim()}{name}\n  chosen from {crsNote}\n" +
-                          $"Rhino's 0,0,0 is at {_origin[0].Text}, {_origin[1].Text}, {_origin[2].Text} on the map\n  chosen from {originNote}";
+                          $"Rhino's 0,0,0 is at east {_origin[0].Text}, north {_origin[1].Text}, height {_origin[2].Text} on the map (map = Rhino + these)\n  chosen from {originNote}";
                 }
                 Summarise();
                 var adjust = new StackLayout { Orientation = Orientation.Vertical, Spacing = 4, HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -127,6 +127,11 @@ namespace RhinoQgis
                 adjust.Items.Add(_crsDetails);
                 adjust.Items.Add(Skin.Header("Where is Rhino's 0,0,0 on the map?"));
                 adjust.Items.Add(Skin.Side(_origin[0], _origin[1], _origin[2]));
+                var same = new FlatBtn("Make Rhino's numbers the same as the map's");
+                same.Click += (s, e) => { foreach (var box in _origin) box.Text = "0"; };
+                adjust.Items.Add(Skin.Note("Rhino's x, y = map east, north minus these numbers. The map's own numbers can be many kilometres from 0, " +
+                                           "where Rhino draws less well: a point near your site keeps them small. To read the same numbers in both programs, use the button."));
+                adjust.Items.Add(Skin.Side(same));
                 adjust.Items.Add(Skin.Note("The model may be drawn anywhere: place it exactly later on the Map tab."));
                 adjust.Visible = _crs.Text.Trim().Length == 0;
                 var change = new FlatBtn(adjust.Visible ? "Hide" : "Change…");

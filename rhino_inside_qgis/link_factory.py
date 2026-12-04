@@ -74,7 +74,7 @@ class LinkFactory:
         if quick.document_system(document) is not None:
             return
         options = quick.options()
-        if options.get("crs") and options.get("crsNote") == "from the QGIS project"                 and str(options.get("originNote", "")).startswith("the middle of the QGIS map"):  # never a guess, never 0,0
+        if options.get("crs") and options.get("crsNote") == "from the QGIS project"                 and str(options.get("originNote", "")).startswith("the middle of"):  # never a guess, never 0,0
             quick.remember_system(document, options["crs"], options["origin"])
 
     def document_system(self):

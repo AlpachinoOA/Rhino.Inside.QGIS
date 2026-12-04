@@ -57,7 +57,6 @@ class LayersTab(QWidget):
                                              tr("Direction")])
         layout.addWidget(self.table)
         layout.addWidget(_button("refreshLayers", tr("Refresh"), self.refresh))
-        layout.addWidget(_button("importShapefile", tr("Import shapefile\u2026"), self.ask_import))
         changes = QHBoxLayout()
         for name, text, slot in (("addLinkedLayer", tr("Add layer\u2026"), self.ask_add),
                                  ("moveRhinoLayer", tr("Change Rhino layer\u2026"), self.ask_move),
@@ -110,14 +109,6 @@ class LayersTab(QWidget):
                 QMessageBox.warning(self, tr("Layers"), issues[-1].message)
         self.refresh()
         return ok
-
-    def ask_import(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, tr("Import shapefile"), "", tr("Shapefiles (*.shp)"))
-        if paths:
-            done = self._controller.import_shapefiles(paths)
-            if done is not None:
-                QMessageBox.information(self, tr("Import shapefile"), done["report"])
-            self.refresh()
 
     def ask_add(self):
         link = self._controller.link

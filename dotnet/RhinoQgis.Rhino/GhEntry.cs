@@ -36,5 +36,9 @@ namespace RhinoQgis
             var report = GisRhino.Export(doc, objects, path, new GisRhino.ExportOptions { FileCrs = fileCrs ?? "" });
             return report.Files.Select(f => "file:" + f).Concat(report.Notes).ToList();
         }
+
+        /// <summary>For a live link: the document's pictures as GeoTIFF files in the folder (files prefixed "file:", then notes).</summary>
+        public static List<string> PicturesForLink(string folder, string crs, double[] origin) =>
+            GisRhino.WritePicturesForLink(RhinoDoc.ActiveDoc, folder, crs, origin);
     }
 }

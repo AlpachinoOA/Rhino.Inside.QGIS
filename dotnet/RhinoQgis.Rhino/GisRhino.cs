@@ -261,7 +261,7 @@ namespace RhinoQgis
 
         /// <summary>Each picture (a level one, turned or not) as a GeoTIFF beside the map file, in the document's coordinate system, placed from
         /// its corners with the same numbers as everything else, so it lands exactly where Rhino's picture is.</summary>
-        private static void WritePictures(RhinoDoc doc, List<RhinoObject> pictures, Placement placement, Crs model, string path, Report report)
+        private static void WritePictures(RhinoDoc doc, List<RhinoObject> pictures, Placement placement, Crs model, string path, Report report, bool stable = false)
         {
             var folder = System.IO.Path.GetDirectoryName(path) ?? "";
             var stem = System.IO.Path.GetFileNameWithoutExtension(path);
@@ -301,9 +301,15 @@ namespace RhinoQgis
                     }
                     double[] Map(Point3d p) { var q = new[] { p.X, p.Y, p.Z }; placement.ToMap(q); return q; }
                     double[] a = Map(topLeft), b = Map(topRight), c = Map(bottomLeft);
-                    var target = System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + ".tif");
-                    for (var n = 2; !used.Add(target); n++) target = System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + "_" + n + ".tif");
+                    // a link keeps one file per picture, named by its id, and writes it again only when the picture, its image or the placement changed
+                    var target = stable ? System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + "_" + obj.Id.ToString("N").Substring(0, 8) + ".tif")
+                                        : System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + ".tif");
+                    if (!stable) for (var n = 2; !used.Add(target); n++) target = System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + "_" + n + ".tif");
+                    var signature = string.Join("|", new[] { a[0], a[1], b[0], b[1], c[0], c[1], width, height }.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))
+                        + "|" + file + "|" + System.IO.File.GetLastWriteTimeUtc(file).Ticks + "|" + model.Text;
+                    if (stable && System.IO.File.Exists(target) && Written.TryGetValue(target, out var before) && before == signature) { report.Files.Add(target); continue; }
                     GeoTiff.Write(target, width, height, rgba, new[] { a[0], a[1] }, new[] { (b[0] - a[0]) / width, (b[1] - a[1]) / width }, new[] { (c[0] - a[0]) / height, (c[1] - a[1]) / height }, model);
+                    Written[target] = signature;
                     report.Files.Add(target);
                     report.Objects++;
                 }
@@ -311,6 +317,26 @@ namespace RhinoQgis
                 { report.Notes.Add($"Picture '{name}' was left out: its image could not be read ({error.Message})."); }
             }
             report.Notes.Add($"Pictures are written as GeoTIFF files in {model.Text} (the document's coordinate system), placed exactly where they lie in Rhino.");
+        }
+
+        private static readonly Dictionary<string, string> Written = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>For a live link: every picture of the document as a GeoTIFF in the folder, placed exactly where it lies in Rhino
+        /// (the link's coordinate system and origin). Files first (prefixed "file:"), then notes.</summary>
+        public static List<string> WritePicturesForLink(RhinoDoc doc, string folder, string crsText, double[] origin)
+        {
+            var pictures = doc.Objects.Where(o => o.IsPictureFrame && !o.IsDeleted && !o.IsHidden).ToList();
+            var result = new List<string>();
+            if (pictures.Count == 0) return result;
+            using var model = Crs.Parse(crsText);
+            var scale = model.MetresPerUnit / MetresPerRhinoUnit(doc);
+            var placement = new Placement { East = origin[0], North = origin[1], Up = origin.Length > 2 ? origin[2] : 0, Scale = scale, HeightScale = scale };
+            System.IO.Directory.CreateDirectory(folder);
+            var report = new Report();
+            WritePictures(doc, pictures, placement, model, System.IO.Path.Combine(folder, "picture.x"), report, true);
+            result.AddRange(report.Files.Select(f => "file:" + f));
+            result.AddRange(report.Notes.Where(n => n.StartsWith("Picture")));
+            return result;
         }
 
         private static string SafeName(string name)

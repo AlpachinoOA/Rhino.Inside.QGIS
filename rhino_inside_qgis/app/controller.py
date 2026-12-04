@@ -514,10 +514,22 @@ class Controller:
         self._remember("layers changed")
         self._set(link_summary=summary)
 
+    def _show_pictures(self):
+        """Rhino's pictures appear in QGIS with their image, in the right place. Never a reason to fail a sync."""
+        if self._link is None or not hasattr(self._link, "sync_scope"):
+            return
+        try:
+            from .. import pictures
+
+            pictures.refresh(self._link)
+        except Exception:
+            log.debug("Pictures were not shown", exc_info=True)
+
     # -- history -------------------------------------------------------------
     def _remember(self, action, result=None):
         """One line in the link's sync history. Never lets a failure reach the user's action."""
         self.changes += 1  # tells the interfaces that what they show may be out of date
+        self._show_pictures()
         path = getattr(self._link, "path", None)
         if not path or not os.path.isfile(path):
             return

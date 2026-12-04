@@ -127,8 +127,52 @@ def one_click_links_the_models_own_layers():
            f"{tree.x()} {tree.y()} {tree.z()}")
     expect([layer(t).featureCount() for t in ("Roads", "Buildings_lines", "Buildings_polygons", "Ağaçlar")]
            == [1, 1, 1, 1], str({t: layer(t).featureCount() for t in tables}))
+    # Rhino's Earth Anchor Point is the latitude and longitude of Rhino's 0,0,0, and the map origin it came from
+    from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject
+    from rhino_inside_qgis.rhino_adapter.side import active_document
+    anchor = active_document().EarthAnchorPoint
+    there = QgsCoordinateTransform(QgsCoordinateReferenceSystem(options["crs"]), QgsCoordinateReferenceSystem("EPSG:4326"),
+                                   QgsProject.instance()).transform(QgsPointXY(origin[0], origin[1]))
+    expect(abs(anchor.EarthBasepointLatitude - there.y()) < 1e-9 and abs(anchor.EarthBasepointLongitude - there.x()) < 1e-9,
+           f"anchor {anchor.EarthBasepointLatitude} {anchor.EarthBasepointLongitude} is not {there.y()} {there.x()}")
+    expect(anchor.ModelBasePoint.DistanceTo(__import__("Rhino").Geometry.Point3d(0, 0, 0)) < 1e-12, "the anchor is not at 0,0,0")
     settled("quick link")
     return {"tables": tables, "summary": control().state.link_summary}
+
+
+def pictures_show_with_their_image_in_the_exact_place():
+    from osgeo import gdal
+    from qgis.core import QgsProject, QgsRasterLayer
+    from qgis.PyQt.QtGui import QImage, qRgba
+    import Rhino.Geometry as rg
+    from System import Guid
+    from rhino_inside_qgis import pictures
+    from rhino_inside_qgis.rhino_adapter.side import active_document
+
+    image = QImage(4, 3, QImage.Format_ARGB32)
+    image.fill(qRgba(200, 50, 20, 255))
+    source = os.path.join(WORK, "linked_picture.png")
+    expect(image.save(source), "the test picture was not saved")
+    angle = math.radians(20)
+    low = (3.25, 4.5, 0.0)
+    across = rg.Vector3d(math.cos(angle) * 20.0, math.sin(angle) * 20.0, 0.0)
+    up = rg.Vector3d(-math.sin(angle) * 15.0, math.cos(angle) * 15.0, 0.0)
+    made = active_document().Objects.AddPictureFrame(rg.Plane(rg.Point3d(*low), across, up), source, False, 20.0, 15.0, True, True)
+    expect(made != Guid.Empty, "Rhino did not make the picture")
+    files = pictures.refresh(link())
+    expect(len(files) == 1, str(files))
+    layers = [l for l in QgsProject.instance().mapLayers().values() if isinstance(l, QgsRasterLayer) and l.source().lower().endswith(".tif")]
+    expect(len(layers) == 1 and layers[0].isValid(), "the picture is not in the QGIS project")
+    again = pictures.refresh(link())
+    expect(again == files and len([l for l in QgsProject.instance().mapLayers().values() if isinstance(l, QgsRasterLayer)]) == 1,
+           "a second sync must not add the picture again")
+    origin = link().settings.origin
+    dataset = gdal.Open(files[0])
+    top_left = (origin[0] + low[0] + up.X, origin[1] + low[1] + up.Y)
+    wanted = (top_left[0], across.X / 4, up.X * -1 / 3, top_left[1], across.Y / 4, up.Y * -1 / 3)
+    error = max(abs(g - w) for g, w in zip(dataset.GetGeoTransform(), wanted))
+    expect(error < 1e-9, f"the picture is {error} m off")
+    return {"position error (m)": error}
 
 
 def drawing_on_your_own_layer_keeps_syncing_live():
@@ -314,7 +358,7 @@ def install():
 
 
 run([install, suggestions_when_the_project_is_in_degrees, typing_a_coordinate_system_gives_suggestions,
-     one_click_links_the_models_own_layers,
+     one_click_links_the_models_own_layers, pictures_show_with_their_image_in_the_exact_place,
      drawing_on_your_own_layer_keeps_syncing_live, a_saved_model_gets_a_file_name_and_go_live_works,
      a_model_in_map_coordinates_stays_where_it_is, mistakes_are_explained_and_change_nothing,
      an_empty_model_gets_drawing_layers, the_panel_offers_it_and_the_window_returns_the_choices])

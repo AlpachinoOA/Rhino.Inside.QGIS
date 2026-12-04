@@ -148,7 +148,7 @@ More: [troubleshooting](docs/USER-GUIDE.md#troubleshooting).
 - Windows only. One link and one Rhino document at a time. QGIS 3.40 LTR; Rhino 8.32 is the only version run so far.
 - Rhino opened on .NET Framework skips the Rhino plugin, the map-file commands and the Grasshopper components (the QGIS link is not affected).
 - Rhino shares QGIS's thread, so long operations pause both (a live edit paused both for about 0.4 s on a 14,400-object model).
-- Map files get every Rhino type as map shapes: every face of surfaces, solids, meshes and SubDs as 3D polygons (curved faces as small flat pieces), leaders as lines, text and dimensions as points with their text, blocks opened into their objects.
+- Map files get every Rhino type as map shapes: every face of surfaces, solids, meshes and SubDs as 3D polygons (curved faces as small flat pieces), leaders as lines, text and dimensions as points with their text, blocks opened into their objects, and selected pictures as exactly placed GeoTIFF files.
 The full list is in the [user guide](docs/USER-GUIDE.md#known-limits).
 
 ## Build from source

@@ -8,7 +8,7 @@ import os
 
 exec(open(os.path.join(os.environ["RQ_REPO"], "tests", "e2e", "harness.py"), encoding="utf-8").read())
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsField, QgsGeometry,  # noqa: E402
+from qgis.core import (QgsRasterLayer, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsField, QgsGeometry,  # noqa: E402
                        QgsPoint, QgsProject, QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QVariant  # noqa: E402
 
@@ -408,6 +408,51 @@ def solids_leaders_and_curved_faces_are_exported_in_3d():
     return {"box": tops["box"], "sphere faces": tops["sphere"][2]}
 
 
+def pictures_are_exported_as_geotiff_in_the_exact_place():
+    import math
+    import Rhino.Geometry as rg
+    from osgeo import gdal
+    from qgis.PyQt.QtGui import QImage, qRgba
+    from System import Guid
+
+    clear_rhino()
+    folder = os.path.join(WORK, "pictures")
+    os.makedirs(folder, exist_ok=True)
+    image = QImage(4, 3, QImage.Format_ARGB32)
+    colours = {(0, 0): (255, 0, 0, 255), (3, 0): (0, 255, 0, 255), (0, 2): (0, 0, 255, 255), (3, 2): (255, 255, 0, 128)}
+    image.fill(qRgba(10, 20, 30, 255))
+    for (x, y), (r, g, b, a) in colours.items():
+        image.setPixel(x, y, qRgba(r, g, b, a))
+    source = os.path.join(folder, "source.png")
+    expect(image.save(source), "the test picture was not saved")
+    angle = math.radians(30)
+    low = (12.345678901, -7.654321098, 0.0)
+    across = rg.Vector3d(math.cos(angle) * 40.0, math.sin(angle) * 40.0, 0.0)
+    up = rg.Vector3d(-math.sin(angle) * 30.0, math.cos(angle) * 30.0, 0.0)
+    plane = rg.Plane(rg.Point3d(*low), across, up)
+    made = doc().Objects.AddPictureFrame(plane, source, False, 40.0, 30.0, True, True)
+    expect(made != Guid.Empty, "Rhino did not make the picture")
+    doc().Objects.Select(made)
+    path = os.path.join(folder, "pic.gpkg")
+    report = run_export([doc().Objects.FindId(made)], path)
+    tifs = [str(f) for f in report.Files if str(f).lower().endswith(".tif")]
+    expect(len(tifs) == 1, f"{len(tifs)} pictures written: {[str(n) for n in report.Notes]}")
+    dataset = gdal.Open(tifs[0])
+    expect(dataset is not None and dataset.RasterXSize == 4 and dataset.RasterYSize == 3, "the GeoTIFF cannot be read back")
+    top_left = (ORIGIN[0] + low[0] + up.X, ORIGIN[1] + low[1] + up.Y)
+    wanted = (top_left[0], across.X / 4, up.X * -1 / 3, top_left[1], across.Y / 4, up.Y * -1 / 3)
+    got = dataset.GetGeoTransform()
+    error = max(abs(g - w) for g, w in zip(got, wanted))
+    expect(error < 1e-9, f"the picture is {error} m off: {got} against {wanted}")
+    expect("32635" in (dataset.GetProjection() or ""), "the coordinate system is missing: " + str(dataset.GetProjection())[:80])
+    for (x, y), (r, g, b, a) in colours.items():
+        pixel = tuple(int(dataset.GetRasterBand(k + 1).ReadAsArray(x, y, 1, 1)[0][0]) for k in range(4))
+        expect(pixel == (r, g, b, a), f"pixel {(x, y)} is {pixel}, not {(r, g, b, a)}")
+    layer = QgsRasterLayer(tifs[0], "pic", "gdal")
+    expect(layer.isValid() and layer.crs().authid() == CRS, "QGIS cannot open the picture")
+    return {"position error (m)": error}
+
+
 def nothing_was_loaded_before_it_was_asked_for():
     names = [str(n) for n in ctx["before"]]
     expect("SharpProj" not in names and "RhinoQgis.Gis" not in names, f"loaded at start: {[n for n in names if 'Sharp' in n or 'Gis' in n]}")
@@ -417,5 +462,5 @@ def install():
     install_and_start()
 
 
-run([install, exporting_to_every_format_reads_back_in_qgis, meshes_subds_and_blocks_are_exported_too, solids_leaders_and_curved_faces_are_exported_in_3d, exported_heights_are_exact_in_every_format, converting_to_longitude_latitude_matches_qgis,
+run([install, exporting_to_every_format_reads_back_in_qgis, meshes_subds_and_blocks_are_exported_too, solids_leaders_and_curved_faces_are_exported_in_3d, pictures_are_exported_as_geotiff_in_the_exact_place, exported_heights_are_exact_in_every_format, converting_to_longitude_latitude_matches_qgis,
      reading_files_made_by_qgis_places_everything_exactly, a_round_trip_changes_nothing, a_big_file_comes_in_in_reasonable_time, the_import_window_plans_the_placement_and_an_import_can_be_redone, nothing_was_loaded_before_it_was_asked_for])

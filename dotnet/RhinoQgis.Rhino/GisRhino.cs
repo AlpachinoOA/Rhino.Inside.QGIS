@@ -201,8 +201,10 @@ namespace RhinoQgis
             var tables = new Dictionary<Kind, Table>();
             var rows = new List<(Table table, Feature feature, Dictionary<string, string> pairs)>();
             var skipped = new Dictionary<string, int>();
+            var pictures = new List<RhinoObject>();
             foreach (var obj in objects)
             {
+                if (obj.IsPictureFrame) { pictures.Add(obj); continue; }   // pictures go out as GeoTIFF files, not as polygons
                 var shapes = new List<Shape>();
                 foreach (var part in Expand(doc, obj.Geometry, Transform.Identity, 0, report.Notes))
                     { var made = Shapes(part, tolerance, options.ClosedCurvesAsPolygons, report.Notes); if (made != null) shapes.AddRange(made); }
@@ -228,29 +230,106 @@ namespace RhinoQgis
                 foreach (var (_, feature, pairs) in mine) feature.Values = keys.Select(k => pairs.TryGetValue(k, out var v) ? v : "").ToArray();
             }
             foreach (var pair in skipped) report.Notes.Add($"{pair.Value} {pair.Key} object(s) were left out: that kind of object has no map shape.");
-            if (tables.Count == 0) throw new GisException("None of the objects has a shape that can be written to a map file.");
+            if (tables.Count == 0 && pictures.Count == 0) throw new GisException("None of the objects has a shape that can be written to a map file.");
 
             var list = tables.Values.ToList();
-            placement.Apply(list, false);
-            // heights are written whenever any is not zero on the map: decided after the origin height is added
-            foreach (var t in list) t.HasZ = t.Features.Any(f => f.Shape!.Parts.Any(p => p.Any(r => Enumerable.Range(0, r.Length / 3).Any(i => Math.Abs(r[i * 3 + 2]) > 0))));
-            var fileText = options.FileCrs.Length > 0 ? options.FileCrs : modelText;
-            Crs? file = null;
-            try
+            if (list.Count > 0)
             {
-                if (!string.Equals(fileText, modelText, StringComparison.OrdinalIgnoreCase)) { file = Crs.Parse(fileText); Crs.Convert(list, model, file); report.Notes.Add($"Coordinates were converted from {modelText} to {fileText}."); }
-                var target = file ?? model;
-                foreach (var t in list) report.Notes.AddRange(t.Notes);
-                if (System.IO.Path.GetExtension(path).Equals(".gpkg", StringComparison.OrdinalIgnoreCase) && list.Count > 1)
-                {   // a GeoPackage holds one layer per call here: one file per kind
-                    foreach (var t in list) report.Files.AddRange(Exchange.Write(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path) ?? "", System.IO.Path.GetFileNameWithoutExtension(path) + "_" + t.Name + ".gpkg"), new[] { t }, target));
+                placement.Apply(list, false);
+                // heights are written whenever any is not zero on the map: decided after the origin height is added
+                foreach (var t in list) t.HasZ = t.Features.Any(f => f.Shape!.Parts.Any(p => p.Any(r => Enumerable.Range(0, r.Length / 3).Any(i => Math.Abs(r[i * 3 + 2]) > 0))));
+                var fileText = options.FileCrs.Length > 0 ? options.FileCrs : modelText;
+                Crs? file = null;
+                try
+                {
+                    if (!string.Equals(fileText, modelText, StringComparison.OrdinalIgnoreCase)) { file = Crs.Parse(fileText); Crs.Convert(list, model, file); report.Notes.Add($"Coordinates were converted from {modelText} to {fileText}."); }
+                    var target = file ?? model;
+                    foreach (var t in list) report.Notes.AddRange(t.Notes);
+                    if (System.IO.Path.GetExtension(path).Equals(".gpkg", StringComparison.OrdinalIgnoreCase) && list.Count > 1)
+                    {   // a GeoPackage holds one layer per call here: one file per kind
+                        foreach (var t in list) report.Files.AddRange(Exchange.Write(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path) ?? "", System.IO.Path.GetFileNameWithoutExtension(path) + "_" + t.Name + ".gpkg"), new[] { t }, target));
+                    }
+                    else report.Files.AddRange(Exchange.Write(path, list, target));
+                    foreach (var t in list) report.Notes.AddRange(t.Notes.Where(n => !report.Notes.Contains(n)));
                 }
-                else report.Files.AddRange(Exchange.Write(path, list, target));
-                foreach (var t in list) report.Notes.AddRange(t.Notes.Where(n => !report.Notes.Contains(n)));
+                finally { file?.Dispose(); }
             }
-            finally { file?.Dispose(); }
+            if (pictures.Count > 0) WritePictures(doc, pictures, placement, model, path, report);
             report.ModelCrs = modelText; report.Origin = origin;
             return report;
+        }
+
+        /// <summary>Each picture (a level one, turned or not) as a GeoTIFF beside the map file, in the document's coordinate system, placed from
+        /// its corners with the same numbers as everything else, so it lands exactly where Rhino's picture is.</summary>
+        private static void WritePictures(RhinoDoc doc, List<RhinoObject> pictures, Placement placement, Crs model, string path, Report report)
+        {
+            var folder = System.IO.Path.GetDirectoryName(path) ?? "";
+            var stem = System.IO.Path.GetFileNameWithoutExtension(path);
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var obj in pictures)
+            {
+                var name = string.IsNullOrWhiteSpace(obj.Attributes.Name) ? "picture" : obj.Attributes.Name;
+                var file = PictureFile(obj);
+                if (file == null) { report.Notes.Add($"Picture '{name}' was left out: its image file was not found."); continue; }
+                if (!(obj.Geometry is Brep brep) || brep.Faces.Count != 1) { report.Notes.Add($"Picture '{name}' was left out: only a picture made as one surface can be written."); continue; }
+                var face = brep.Faces[0];
+                Interval u = face.Domain(0), v = face.Domain(1);
+                Point3d topLeft = face.PointAt(u.T0, v.T1), topRight = face.PointAt(u.T1, v.T1), bottomLeft = face.PointAt(u.T0, v.T0);
+                var level = Math.Max(topLeft.DistanceTo(topRight), topLeft.DistanceTo(bottomLeft)) * 1e-6 + doc.ModelAbsoluteTolerance;
+                if (Math.Abs(topLeft.Z - topRight.Z) > level || Math.Abs(topLeft.Z - bottomLeft.Z) > level)
+                { report.Notes.Add($"Picture '{name}' was left out: it is tilted, and a map picture must lie level."); continue; }
+                try
+                {
+                    int width, height; byte[] rgba;
+                    using (var bitmap = new System.Drawing.Bitmap(file))
+                    {
+                        width = bitmap.Width; height = bitmap.Height;
+                        var data = bitmap.LockBits(new System.Drawing.Rectangle(0, 0, width, height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        try
+                        {
+                            var bgra = new byte[Math.Abs(data.Stride) * height];
+                            System.Runtime.InteropServices.Marshal.Copy(data.Scan0, bgra, 0, bgra.Length);
+                            rgba = new byte[width * height * 4];
+                            for (var row = 0; row < height; row++)
+                                for (var col = 0; col < width; col++)
+                                {
+                                    var from = row * data.Stride + col * 4; var to = (row * width + col) * 4;
+                                    rgba[to] = bgra[from + 2]; rgba[to + 1] = bgra[from + 1]; rgba[to + 2] = bgra[from]; rgba[to + 3] = bgra[from + 3];
+                                }
+                        }
+                        finally { bitmap.UnlockBits(data); }
+                    }
+                    double[] Map(Point3d p) { var q = new[] { p.X, p.Y, p.Z }; placement.ToMap(q); return q; }
+                    double[] a = Map(topLeft), b = Map(topRight), c = Map(bottomLeft);
+                    var target = System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + ".tif");
+                    for (var n = 2; !used.Add(target); n++) target = System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + "_" + n + ".tif");
+                    GeoTiff.Write(target, width, height, rgba, new[] { a[0], a[1] }, new[] { (b[0] - a[0]) / width, (b[1] - a[1]) / width }, new[] { (c[0] - a[0]) / height, (c[1] - a[1]) / height }, model);
+                    report.Files.Add(target);
+                    report.Objects++;
+                }
+                catch (Exception error) when (error is ArgumentException || error is System.IO.IOException || error is OutOfMemoryException)
+                { report.Notes.Add($"Picture '{name}' was left out: its image could not be read ({error.Message})."); }
+            }
+            report.Notes.Add($"Pictures are written as GeoTIFF files in {model.Text} (the document's coordinate system), placed exactly where they lie in Rhino.");
+        }
+
+        private static string SafeName(string name)
+        {
+            var bad = System.IO.Path.GetInvalidFileNameChars();
+            var clean = new string(name.Select(ch => bad.Contains(ch) || ch == ' ' ? '_' : ch).ToArray());
+            return clean.Length == 0 ? "picture" : clean;
+        }
+
+        private static string? PictureFile(RhinoObject obj)
+        {
+            var material = obj.GetMaterial(true);
+            if (material == null) return null;
+            foreach (var texture in material.GetTextures() ?? new Rhino.DocObjects.Texture[0])
+            {
+                var path = texture.FileReference?.FullPath ?? "";
+                if (path.Length > 0 && System.IO.File.Exists(path)) return path;
+            }
+            return null;
         }
 
         private static double[]? ParseOrigin(string? text) => GisProject.ParseOrigin(text);

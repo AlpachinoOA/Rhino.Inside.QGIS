@@ -149,6 +149,7 @@ namespace RhinoQgis.GH
             "Converts map coordinates between coordinate systems with QGIS, heights included when both have "
             + "vertical systems.", "Coordinates") { }
         public override Guid ComponentGuid => new Guid("5a1e0001-7c4d-4b8a-9f10-2d6e8c3a4b15");
+        protected override bool WorksAlone => true;
 
         protected override void RegisterInputParams(GH_InputParamManager inputs)
         {
@@ -168,6 +169,20 @@ namespace RhinoQgis.GH
             if (!data.GetDataList(0, points)) return;
             data.GetData(1, ref source);
             data.GetData(2, ref target);
+            if (!Bridge.Connected)
+            {   // Rhino on its own: PROJ converts, the systems default to the document's
+                var project = RhinoQgis.GisProject.Get(Rhino.RhinoDoc.ActiveDoc);
+                if (string.IsNullOrWhiteSpace(source)) source = project.Crs;
+                if (string.IsNullOrWhiteSpace(target)) target = project.Crs;
+                if (source.Length == 0 || target.Length == 0) { AddRuntimeMessage(GH_RuntimeMessageLevel.Error, "Give From and To, or set the document's coordinate system first."); return; }
+                try
+                {
+                    using var from = RhinoQgis.Gis.Crs.Parse(source); using var to = RhinoQgis.Gis.Crs.Parse(target);
+                    data.SetDataList(0, points.Select(p => { var q = RhinoQgis.Gis.Crs.Move(Json.Triple(p), from, to); return new Point3d(q[0], q[1], q[2]); }).ToList());
+                }
+                catch (Exception error) { AddRuntimeMessage(GH_RuntimeMessageLevel.Error, error.Message); }
+                return;
+            }
             if (!TryCall("convert_crs", new { points = points.Select(Json.Triple).ToList(), source, target },
                     out var result)) return;
             foreach (var note in result.GetProperty("notes").EnumerateArray())

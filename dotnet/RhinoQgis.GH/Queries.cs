@@ -298,6 +298,7 @@ namespace RhinoQgis.GH
     public abstract class ConvertPoints : QgisComponent
     {
         private readonly bool _toModel;
+        protected override bool WorksAlone => true;
 
         protected ConvertPoints(string name, string nickname, string description, bool toModel)
             : base(name, nickname, description, "Coordinates") => _toModel = toModel;
@@ -312,6 +313,21 @@ namespace RhinoQgis.GH
         {
             var points = new List<Point3d>();
             data.GetDataList(0, points);
+            if (!Bridge.Connected)
+            {   // Rhino on its own: the document's coordinate system and origin place the model on the map
+                var doc = Rhino.RhinoDoc.ActiveDoc;
+                var project = RhinoQgis.GisProject.Get(doc);
+                if (!project.IsSet) { AddRuntimeMessage(GH_RuntimeMessageLevel.Error, "This document has no coordinate system yet. Use Set Project CRS first."); return; }
+                try
+                {
+                    using var crs = RhinoQgis.Gis.Crs.Parse(project.Crs);
+                    var scale = crs.MetresPerUnit / RhinoQgis.GisProject.MetresPerRhinoUnit(doc);
+                    var placement = new RhinoQgis.Gis.Placement { East = project.Origin[0], North = project.Origin[1], Up = project.Origin[2], Scale = scale, HeightScale = scale };
+                    data.SetDataList(0, points.Select(p => { var r = new[] { p.X, p.Y, p.Z }; if (_toModel) placement.ToModel(r); else placement.ToMap(r); return new Point3d(r[0], r[1], r[2]); }).ToList());
+                }
+                catch (Exception error) { AddRuntimeMessage(GH_RuntimeMessageLevel.Error, error.Message); }
+                return;
+            }
             var arguments = new { points = points.Select(p => new[] { p.X, p.Y, p.Z }), to_model = _toModel };
             if (!TryCall("convert_points", arguments, out var result)) return;
             data.SetDataList(0, result.GetProperty("points").EnumerateArray().Select(p =>

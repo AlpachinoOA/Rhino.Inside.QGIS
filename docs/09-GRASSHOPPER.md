@@ -18,6 +18,7 @@ This section wins over the design below where they differ.
 - **Added later (G11):** Add Layer (empty layer; add keys with Define Attribute), Active Extent, Layer Style Info (symbol colour), Filter Features (rectangle and kind), Convert Coordinates (map coordinates, `EPSG:a+EPSG:b` for a vertical pair), Raster Sample and DEM to Mesh (nearest cell; *Metres per value* says what the raster's numbers are; up to 250,000 points; no-data left open), Preview Changes, and the attribute tables below.
 - **Bake** is in the QGIS menu: geometry of the selected Grasshopper components and parameters, previewed, then added to a linked layer's edit buffer as new, untracked features.
 - **Tracked features** (Add Features menu): highlight, release, delete. A manual edit to a tracked feature is kept until **Apply again**; there is no separate pin.
+- **Standalone Rhino (0.3.x):** components that need QGIS are hidden (`QgisComponent.Exposure`) when no link exists, so only Project CRS, Set Project CRS, Map to Model, Model to Map, Convert Coordinates (PROJ), Import Map File and Export Map File show. The last two call `GhEntry` in the Rhino plug-in by reflection. Test: `g30_gui.py`.
 - **Not built:** Feature Geometry as its own component, separate attribute and selection filter components (Query Features covers them).
 
 ## What we take from Rhino.Inside.Revit

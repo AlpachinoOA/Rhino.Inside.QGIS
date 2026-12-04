@@ -77,6 +77,12 @@ namespace RhinoQgis.GH
 
         protected override System.Drawing.Bitmap Icon => Icons.For(Name, SubCategory);
 
+        /// <summary>True for components that also work in a Rhino that QGIS did not start.</summary>
+        protected virtual bool WorksAlone => false;
+
+        /// <summary>In a Rhino on its own only the components that need no link show in the toolbar and in the search.</summary>
+        public override GH_Exposure Exposure => Bridge.Connected || WorksAlone ? GH_Exposure.primary : GH_Exposure.hidden;
+
         /// <summary>Calls the QGIS side. Problems become component messages.</summary>
         protected bool TryCall(string call, object? arguments, out JsonElement result)
         {

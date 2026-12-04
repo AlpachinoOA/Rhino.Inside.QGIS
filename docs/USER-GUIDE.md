@@ -198,6 +198,7 @@ Open Grasshopper **from QGIS** so that the **QGIS** tab is there. Start with **Q
 - **Live Table:** give it a layer and double-click it. Edit cells; click a header to sort and see statistics; **Field calculator** (any QGIS expression, preview first, all rows or the selected ones); **Set value** on many rows; **New column**; **Select** or **Zoom** in QGIS; **Copy** to a spreadsheet.
 - **Shapefile:** a file path gives its geometry, keys and values at once; **Import** brings it in.
 - **Styling** (group Style): **Layer Style** (fill, outline, line type, hatch, point shape and size, opacity, visibility), **Colour by Value**, **Colour From Key** (single elements take the colour written in one of their keys), **Layer Labels**, **Layer 3D Style**. While Apply is on, changes show in QGIS at once. Only the look changes, never the data, and it is saved with the link file.
+- **Grasshopper in Rhino on its own** (no QGIS): only components that need no link show: Project CRS, Set Project CRS, Map to Model, Model to Map, Convert Coordinates, **Import Map File** and **Export Map File** (group Files; set Run to do it). They use the document's coordinate system.
 - **Rhino commands:** `RQPanel`, `RQImportShp`, `RQPush`, `RQPull`, `RQPause`, `RQSelectInQgis`, `RQZoomQgis`, `RQLink`, `RQUnlink`, `RQDiagnostics`.
 
 ## Adding and deleting keys and fields

@@ -121,8 +121,38 @@ def geometry_from_our_components_carries_the_rhino_id():
     return {"reference id": str(goo.ReferenceID)}
 
 
+def only_standalone_components_show_without_qgis():
+    import System
+    from System import AppDomain
+    from System.IO import File
+    from System.Reflection import Assembly
+    import Grasshopper.Kernel as gk
+
+    expect(control().open_grasshopper(), str(control().state.issues[-2:]))
+    assembly = Assembly.Load(File.ReadAllBytes(os.path.join(REPO, "dotnet", "bin", "RhinoQgis.GH.gha")))
+    components = [t for t in assembly.GetTypes() if (not t.IsAbstract) and t.IsSubclassOf(gk.GH_Component)]
+    expect(len(components) > 30, f"only {len(components)} components found")
+
+    def exposures():
+        return {System.Activator.CreateInstance(t).Name: str(System.Activator.CreateInstance(t).Exposure) for t in components}
+
+    linked = exposures()
+    expect(all(v == "primary" for v in linked.values()), "with QGIS every component shows: " + str([k for k, v in linked.items() if v != "primary"]))
+    key = "RhinoQgis.Bridge"
+    saved = AppDomain.CurrentDomain.GetData(key)
+    AppDomain.CurrentDomain.SetData(key, None)
+    try:
+        alone = exposures()
+    finally:
+        AppDomain.CurrentDomain.SetData(key, saved)
+    shown = sorted(k for k, v in alone.items() if v == "primary")
+    expected = sorted(["Project CRS", "Set Project CRS", "Convert Coordinates", "Map to Model", "Model to Map", "Import Map File", "Export Map File"])
+    expect(shown == expected, f"alone, Grasshopper shows {shown}")
+    return {"components": len(components), "shown alone": len(shown)}
+
+
 def install():
     install_and_start()
 
 
-run([install, other_plugins_write_user_text_in_every_way, geometry_from_our_components_carries_the_rhino_id])
+run([install, other_plugins_write_user_text_in_every_way, geometry_from_our_components_carries_the_rhino_id, only_standalone_components_show_without_qgis])

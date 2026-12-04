@@ -23,7 +23,7 @@ Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving b
 |---|---|---|
 | **Live link** | Rhino runs inside QGIS. Every linked object is one QGIS feature; edits travel both ways. | Yes: start Rhino from QGIS |
 | **Map files in Rhino** | `RQImportGis` / `RQExportGis` (shapefile, GeoJSON, GeoPackage), `RQImportCad` / `RQExportCad` (DWG, DXF). Converted by PROJ, placed by the document's EPSG and Earth Anchor Point. | No |
-| **Grasshopper** | 37 components: query and edit linked layers, style them in QGIS, set and read the document's coordinate system. | Most do; the *Coordinates* group does not |
+| **Grasshopper** | 39 components: query and edit linked layers, style them in QGIS, and, with no QGIS, import and export map files, convert coordinates and set the document's coordinate system. | Only the seven marked below show in a Rhino without QGIS |
 
 ## How it compares
 
@@ -67,7 +67,7 @@ The setup program is not code-signed, so Windows may warn you. It installs for y
 2. Use **File > Import** (or `RQImportGis`, `RQImportCad`) and check the window: file system, Rhino's system, origin, and the line saying where the data lands.
 3. Export with `RQExportGis` or `RQExportCad`.
 
-**In Grasshopper**: place **QGIS Samples** and right-click it: each example is built on your canvas, with a real layer name filled in, steps in coloured groups and an explanation. **Project CRS** and **Set Project CRS** work without QGIS.
+**In Grasshopper**: place **QGIS Samples** and right-click it: each example is built on your canvas, with a real layer name filled in, steps in coloured groups and an explanation. In a Rhino that QGIS did not start, only the components that need no QGIS appear in the toolbar and search.
 
 ### What syncs, and who may edit it
 
@@ -106,10 +106,11 @@ Map files: 50,000 points came in or went out in under a second for each of the t
 | Attributes | **Live Table** (edit, sort, field calculator), Attribute Table, Write Attribute Table, Get / Set / Define Attribute, Attribute List |
 | Style | Layer Style, Colour by Value, Colour From Key, Layer Labels, Layer 3D Style |
 | Rasters | Raster to Rhino, Geometry to Raster, DEM to Mesh, Raster Sample |
-| Coordinates | **Project CRS**, **Set Project CRS**, Map to Model, Model to Map, Convert Coordinates, Link Info, Active Extent |
+| Coordinates | **Project CRS**\*, **Set Project CRS**\*, Map to Model\*, Model to Map\*, Convert Coordinates\*, Link Info, Active Extent |
+| Files | **Import Map File**\*, **Export Map File**\* |
 | Saving | Preview Changes, Save QGIS Edits |
 
-Writing components preview until **Apply** is on. Geometry from QGIS Reference and Query Features carries the Rhino object's id, and keys are Rhino's own user text, so plug-ins such as Elefront see them.
+\* Also available in Rhino on its own: they use the document's coordinate system and need no QGIS, while every other component needs the live link and stays hidden without it. Writing components preview until **Apply** is on. Geometry from QGIS Reference and Query Features carries the Rhino object's id, and keys are Rhino's own user text, so plug-ins such as Elefront see them.
 
 ## How it works
 

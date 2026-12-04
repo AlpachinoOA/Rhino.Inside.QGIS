@@ -65,6 +65,18 @@ class LinkFactory:
         if text:
             quick.remember_system(active_document(), text, settings.origin)
 
+    def adopt_project_crs(self):
+        """A Rhino document without a coordinate system takes the one the QGIS project is set to (when it is projected)."""
+        from . import quick
+        from .rhino_adapter.side import active_document
+
+        document = active_document()
+        if quick.document_system(document) is not None:
+            return
+        options = quick.options()
+        if options.get("crs") and options.get("crsNote") == "from the QGIS project"                 and str(options.get("originNote", "")).startswith("the middle of the QGIS map"):  # never a guess, never 0,0
+            quick.remember_system(document, options["crs"], options["origin"])
+
     def document_system(self):
         from . import quick
         from .rhino_adapter.side import active_document

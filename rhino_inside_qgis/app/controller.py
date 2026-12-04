@@ -124,6 +124,12 @@ class Controller:
             self._host.start()
             self._set(rhino=RhinoStatus.RUNNING, rhino_version=self._host.version())
             log.info("Rhino %s is running", self._state.rhino_version)
+            adopt = getattr(self._links, "adopt_project_crs", None)
+            if adopt is not None:
+                try:
+                    adopt()
+                except Exception:  # a convenience; never a reason to stop Rhino from starting
+                    log.exception("Could not copy the QGIS project's coordinate system to the Rhino document")
             return True
         except HostError as error:
             self._fail(error)

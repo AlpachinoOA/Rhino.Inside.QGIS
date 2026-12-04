@@ -49,12 +49,17 @@ namespace RhinoQgis
                 Clipboard.Instance.Text = string.Join("\n", _selected.Select(v => $"{v.Key}\t{(v.Varies ? "" : v.Value)}")));
             var select = Button("Select in QGIS", () => Actions.Run("select_in_qgis", new { zoom = false }));
             var zoom = Button("Zoom in QGIS", () => Actions.Run("select_in_qgis", new { zoom = true }));
-            Needs(save, remove, rename, copy, select, zoom);
+            var arcify = Button("Arcify selected polylines…", Arcify);
+            _arcTolerance.Text = "10";
+            Needs(save, remove, rename, copy, select, zoom, arcify);
             return PageOf(
-                Skin.Header("Selected objects"), _objectInfo, _readAgain, _valueSearch, _values,
+                Skin.Header("Values of the selected objects"), _objectInfo, _readAgain, _valueSearch, _values,
                 Skin.Note("Click a row to edit it. A new name in the key box adds a key to every selected object."),
                 Skin.Side(_key, _value), save, Skin.Side(rename, remove, copy),
-                Skin.Header("In QGIS"), Skin.Side(select, zoom));
+                Skin.Header("In QGIS"), Skin.Side(select, zoom),
+                Skin.Header("Arcs"),
+                Skin.Note("Turns segmented polylines back into true arcs. Corners stay corners."),
+                Skin.Field("Largest deviation (mm)", _arcTolerance), arcify);
         }
 
         private void RefreshSelection()
@@ -85,7 +90,9 @@ namespace RhinoQgis
         {
             var key = _key.Text.Trim();
             if (key.Length == 0) { Actions.Tell("Type a key name, or click a row."); return; }
-            if (Actions.Run("set_selection_text", new { key, value })) RefreshSelection();
+            if (!Actions.Run("set_selection_text", new { key, value })) return;
+            _key.Text = ""; _value.Text = "";   // ready for the next one
+            RefreshSelection();
         }
 
         private void RenameOnSelection()
@@ -154,7 +161,7 @@ namespace RhinoQgis
             };
             Needs(add, _approveAll, more, save, _approve, settings, merge, delete);
             return PageOf(
-                Skin.Header("Keys of the link"), Skin.Side(add, _approveAll, more), _pending, _keySearch, _attributes,
+                Skin.Header("Keys of the whole link"), Skin.Note("Settings for every key: its type, layer and sync direction. To edit values of the selected objects, use the Objects tab."), Skin.Side(add, _approveAll, more), _pending, _keySearch, _attributes,
                 _editKey);
         }
 

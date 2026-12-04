@@ -164,7 +164,7 @@ If you move or reshape a display copy in QGIS, it is not sent to Rhino and is re
 | Sync | go live, sync once (QGIS → Rhino or Rhino → QGIS), start a link, import a shapefile |
 | Place | put the model on the map, turn polylines into arcs |
 | Objects | see and edit the key-values of the selected objects as a table: click a row, change the value, press Enter. A new name in the key box adds a key to all of them. Rename keeps each object's own value. |
-| Key list | add, approve, rename, retype or delete the link's keys. Click a key, change it, **Save changes**. |
+| Keys | add, approve, rename, retype or delete the link's keys. Click a key, change it, **Save changes**. |
 | Layers | linked layers, their directions, curve accuracy, auto-save |
 | Review | conflicts and issues |
 
@@ -207,7 +207,7 @@ Open Grasshopper **from QGIS** so that the **QGIS** tab is there. Start with **Q
 | Add a field in QGIS | the Rhino panel lists it for selected objects; objects get the key once it has a value |
 | Delete a field in QGIS **and save the layer** | the key is removed from the Rhino objects |
 | Remove a key from **all** Rhino objects of a layer | the field is removed from QGIS (keys you gave a type or settings stay) |
-| Delete a key in the panel's Key list | both sides |
+| Delete a key in the panel's Keys tab | both sides |
 
 With the live link this happens at once; otherwise at the next push or pull. A new link made in QGIS now adds new keys automatically; an existing link keeps its setting (*Attributes* tab, "New keys and fields").
 

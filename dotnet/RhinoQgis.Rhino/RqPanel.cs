@@ -20,7 +20,7 @@ namespace RhinoQgis
         private const int SyncTab = 0, PlaceTab = 1, ObjectTab = 2, KeysTab = 3, LayersTab = 4, ReviewTab = 5;
         private const int AutomaticSelectionLimit = 200;
 
-        private readonly NavBar _nav = new NavBar("Sync", "Place", "Objects", "Key list", "Layers", "Review");
+        private readonly NavBar _nav = new NavBar("Sync", "Place", "Objects", "Keys", "Layers", "Review");
         private readonly Panel _host = new Panel { BackgroundColor = Skin.Bg };
         private readonly Control[] _pages;
         private Control? _current;
@@ -48,7 +48,7 @@ namespace RhinoQgis
         private readonly TextBox[] _model = Triple(), _map = Triple(), _model2 = Triple();
         private readonly TextBox[] _map2 = { Skin.Input("East"), Skin.Input("North") };
         private readonly TextBox _rotation = Skin.Input("degrees");
-        private readonly Seg _twoPoints = new Seg("Type the turn", "Two points");
+        private readonly Seg _twoPoints = new Seg("An angle", "A second point");
         private readonly Seg _keep = new Seg("Move on map", "Move model");
         private Control _secondGroup = null!, _turnRow = null!;
         private bool _anchorFilled;
@@ -155,35 +155,30 @@ namespace RhinoQgis
                 _secondGroup.Visible = _twoPoints.Index == 1;
                 _turnRow.Visible = _twoPoints.Index == 0;
             };
-            _turnRow = Skin.Field("Turn (counter-clockwise)", _rotation);
-            _secondGroup = Group(Skin.Note("A second point works out the turn."),
+            _turnRow = Skin.Field("Angle (degrees, counter-clockwise)", _rotation);
+            _secondGroup = Group(Skin.Note("The angle is worked out from a second point whose map coordinates you know."),
                 Points("Second point in Rhino", _model2, Button("Pick in Rhino", () => Pick3(_model2))),
-                Points("…belongs at (map)", _map2));
+                Points("Its map coordinates (east, north)", _map2));
             _secondGroup.Visible = false;
-            var earth = Button("From Rhino's Earth anchor", ReadEarthAnchor);
+            var earth = Button("Use the Earth Anchor Point", ReadEarthAnchor);
             var apply = new FlatBtn("Preview and place…", true);
             apply.Click += (s, e) => Guard(PlaceModel);
-            var arcify = Button("Arcify selected polylines…", Arcify);
-            _arcTolerance.Text = "10";
-            Needs(earth, apply, arcify);
+            Needs(earth, apply);
             return PageOf(
                 Skin.Header("Coordinate system of this document"),
                 Skin.Note("Map files, CAD files and Grasshopper use it. Set it once; QGIS links start from it."),
                 Card(_projectNote),
                 Skin.Side(Button("Change…", ChangeProject), Button("Reproject layers…", ReprojectLayers)),
-                Skin.Header("Place the model on the map"),
-                Skin.Note("Pick a point you know, for example a corner at ground level, and enter where it really is. " +
+                Skin.Header("Position the model on the map"),
+                Skin.Note("Pick a point in Rhino whose map coordinates you know, for example a surveyed corner, and type those coordinates. " +
                           "The model may be drawn anywhere."),
                 _anchorNow,
                 Points("Point in Rhino", _model, Button("Pick in Rhino", () => Pick3(_model))),
-                Points("…belongs at (east, north, height)", _map),
-                Skin.Field("Rotation from", _twoPoints), _turnRow, _secondGroup,
+                Points("Its map coordinates (east, north, height)", _map),
+                Skin.Field("Rotate the model by", _twoPoints), _turnRow, _secondGroup,
                 Skin.Field("Linked objects", _keep,
                     "Move on map: the Rhino model stays as drawn. Move model: map positions stay."),
-                earth, apply,
-                Skin.Header("Arcs"),
-                Skin.Note("Turns segmented polylines back into true arcs. Corners stay corners."),
-                Skin.Field("Largest deviation (mm)", _arcTolerance), arcify);
+                earth, apply);
         }
 
         /// <summary>The document's coordinate system, shown in the header and on the Place tab. Cheap: it reads the document.</summary>

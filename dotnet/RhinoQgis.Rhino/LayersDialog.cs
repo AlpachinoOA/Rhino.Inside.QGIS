@@ -14,7 +14,8 @@ namespace RhinoQgis
     internal sealed class LayersDialog : Dialog<bool>
     {
         private readonly List<(CheckBox box, int index)> _layers = new List<(CheckBox, int)>();
-        private readonly TextBox _crs = new TextBox(), _east = new TextBox { Text = "0" }, _north = new TextBox { Text = "0" }, _up = new TextBox { Text = "0" };
+        private readonly CrsPicker _crs = new CrsPicker(false);
+        private readonly TextBox _east = new TextBox { Text = "0" }, _north = new TextBox { Text = "0" }, _up = new TextBox { Text = "0" };
         private readonly Label _problem = new Label { TextColor = Colors.Firebrick, Wrap = WrapMode.Word };
         private readonly Button _ok = new Button { Text = "Reproject" };
         public List<int> Chosen => _layers.Where(l => l.box.Checked == true).Select(l => l.index).ToList();
@@ -35,7 +36,8 @@ namespace RhinoQgis
                 _layers.Add((box, layer.Index));
                 list.Items.Add(box);
             }
-            foreach (var box in new[] { _crs, _east, _north, _up }) box.TextChanged += (s, e) => Check();
+            _crs.TextChanged += (s, e) => Check();
+            foreach (var box in new[] { _east, _north, _up }) box.TextChanged += (s, e) => Check();
             var cancel = new Button { Text = "Cancel" };
             cancel.Click += (s, e) => Close(false);
             _ok.Click += (s, e) => { if (Check()) Close(true); };

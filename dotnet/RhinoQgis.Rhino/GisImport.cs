@@ -143,7 +143,8 @@ namespace RhinoQgis
     {
         private readonly RhinoDoc _doc;
         private readonly GisRhino.Prepared _prepared;
-        private readonly TextBox _fileCrs = new TextBox(), _modelCrs = new TextBox(), _east = new TextBox(), _north = new TextBox(), _up = new TextBox();
+        private readonly CrsPicker _fileCrs = new CrsPicker(true), _modelCrs = new CrsPicker(false, "Empty: the same as the file. Or type a number or words, for example 32635");
+        private readonly TextBox _east = new TextBox(), _north = new TextBox(), _up = new TextBox();
         private readonly CheckBox _replace = new CheckBox { Text = "Replace what an earlier import put on the same layers" };
         private readonly CheckBox _active = new CheckBox { Text = "Make this the document's coordinate system, and set Rhino's Earth Anchor Point" };
         private readonly Label _summary = new Label { Wrap = WrapMode.Word }, _warning = new Label { TextColor = Colors.Firebrick, Wrap = WrapMode.Word };
@@ -160,9 +161,7 @@ namespace RhinoQgis
             MinimumSize = new Size(560, 0);
             var remembered = GisRhino.RememberedOptions(doc);
             _fileCrs.Text = prepared.FileCrs;
-            _fileCrs.PlaceholderText = "for example EPSG:32635";
             _modelCrs.Text = remembered.ModelCrs;
-            _modelCrs.PlaceholderText = "empty: the same as the file (a UTM zone for longitude/latitude)";
             if (remembered.Origin != null) { _east.Text = Fmt(remembered.Origin[0]); _north.Text = Fmt(remembered.Origin[1]); _up.Text = Fmt(remembered.Origin.Length > 2 ? remembered.Origin[2] : 0); }
             // never on by itself: it deletes objects. The label says how many are there now.
             var there = prepared.Tables.Sum(t => { var i = doc.Layers.FindByFullPath("GIS::" + t.Name, -1); return i < 0 ? 0 : doc.Objects.FindByLayer(doc.Layers[i])?.Length ?? 0; });
@@ -170,7 +169,9 @@ namespace RhinoQgis
             _replace.Enabled = there > 0;
             _replace.Checked = false;
             _active.Checked = !GisProject.Get(doc).IsSet;   // when nothing is settled yet, ask (and offer to settle it)
-            foreach (var box in new[] { _fileCrs, _modelCrs, _east, _north, _up }) box.TextChanged += (s, e) => Refresh();
+            _fileCrs.TextChanged += (s, e) => Refresh();
+            _modelCrs.TextChanged += (s, e) => Refresh();
+            foreach (var box in new[] { _east, _north, _up }) box.TextChanged += (s, e) => Refresh();
             var centre = new Button { Text = "Centre on the data" };
             centre.Click += (s, e) => { _setting = true; _east.Text = ""; _north.Text = ""; _up.Text = ""; _setting = false; Refresh(true); };
             var cancel = new Button { Text = "Cancel" };

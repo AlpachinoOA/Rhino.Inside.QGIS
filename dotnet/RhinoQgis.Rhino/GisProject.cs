@@ -33,8 +33,11 @@ namespace RhinoQgis
             var parts = text.Split(',');
             if (parts.Length < 2) return null;
             var values = parts.Select(p => double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : double.NaN).ToArray();
-            return values.Any(double.IsNaN) ? null : values.Length == 2 ? new[] { values[0], values[1], 0.0 } : values;
+            return values.Any(v => double.IsNaN(v) || double.IsInfinity(v)) ? null : values.Length == 2 ? new[] { values[0], values[1], 0.0 } : values;
         }
+
+        /// <summary>An Earth Anchor Point with real numbers: a latitude within 90 degrees and a longitude within 180.</summary>
+        private static bool Sane(EarthAnchorPoint a) => Crs.Sane(a.EarthBasepointLatitude) && Crs.Sane(a.EarthBasepointLongitude) && Math.Abs(a.EarthBasepointLatitude) <= 90 && Math.Abs(a.EarthBasepointLongitude) <= 180;
 
         /// <summary>What the document says now. An Earth Anchor Point that someone else set is reported, not used.</summary>
         public static ProjectCrs Get(RhinoDoc doc)
@@ -43,7 +46,7 @@ namespace RhinoQgis
             var origin = ParseOrigin(doc.Strings.GetValue(OriginKey));
             if (origin != null && project.Crs.Length > 0) project.Origin = origin;
             var anchor = doc.EarthAnchorPoint;
-            if (anchor != null && (anchor.EarthBasepointLatitude != 0 || anchor.EarthBasepointLongitude != 0))
+            if (anchor != null && (anchor.EarthBasepointLatitude != 0 || anchor.EarthBasepointLongitude != 0) && Sane(anchor))
             {
                 project.HasAnchor = true;
                 project.Latitude = anchor.EarthBasepointLatitude; project.Longitude = anchor.EarthBasepointLongitude; project.Elevation = anchor.EarthBasepointElevation;
@@ -56,7 +59,7 @@ namespace RhinoQgis
         public static ProjectCrs? FromAnchor(RhinoDoc doc)
         {
             var anchor = doc.EarthAnchorPoint;
-            if (anchor == null || (anchor.EarthBasepointLatitude == 0 && anchor.EarthBasepointLongitude == 0)) return null;
+            if (anchor == null || (anchor.EarthBasepointLatitude == 0 && anchor.EarthBasepointLongitude == 0) || !Sane(anchor)) return null;
             double lat = anchor.EarthBasepointLatitude, lon = anchor.EarthBasepointLongitude;
             var zone = Math.Min(60, Math.Max(1, (int)Math.Floor((lon + 180) / 6) + 1));
             var text = "EPSG:" + ((lat >= 0 ? 32600 : 32700) + zone);
@@ -83,6 +86,13 @@ namespace RhinoQgis
             var up = origin.Length > 2 ? origin[2] : 0.0;
             using var crs = Crs.Parse(crsText);
             if (crs.IsGeographic) throw new GisException("Rhino needs a projected coordinate system, with lengths. Choose one such as EPSG:32635.");
+            if (origin.Any(v => !Crs.Sane(v))) throw new GisException("The origin needs real numbers for east, north and up.");
+            using (var geographicCheck = Crs.Parse("EPSG:4326"))
+            {
+                var check = Crs.Move(new[] { origin[0], origin[1], up }, crs, geographicCheck);
+                if (!Crs.Sane(check[0]) || !Crs.Sane(check[1]) || Math.Abs(check[1]) > 90 || Math.Abs(check[0]) > 180)
+                    throw new GisException($"The point {origin[0].ToString("0.###", CultureInfo.InvariantCulture)}, {origin[1].ToString("0.###", CultureInfo.InvariantCulture)} is outside the area where {crsText} is defined. Choose an origin inside it.");
+            }
             doc.Strings.SetString(CrsKey, crsText);
             doc.Strings.SetString(OriginKey, string.Join(",", new[] { origin[0], origin[1], up }.Select(v => v.ToString("R", CultureInfo.InvariantCulture))));
             var message = $"Coordinate system {crsText}; Rhino's 0,0,0 is at {origin[0].ToString("0.###", CultureInfo.InvariantCulture)}, {origin[1].ToString("0.###", CultureInfo.InvariantCulture)}, {up.ToString("0.###", CultureInfo.InvariantCulture)}.";

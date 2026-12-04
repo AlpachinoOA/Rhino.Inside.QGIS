@@ -47,7 +47,8 @@ namespace RhinoQgis
     internal sealed class ProjectCrsDialog : Dialog<bool>
     {
         private readonly RhinoDoc _doc;
-        private readonly TextBox _crs = new TextBox { PlaceholderText = "for example EPSG:32635" }, _east = new TextBox(), _north = new TextBox(), _up = new TextBox();
+        private readonly CrsPicker _crs = new CrsPicker(false);
+        private readonly TextBox _east = new TextBox(), _north = new TextBox(), _up = new TextBox();
         private readonly CheckBox _anchor = new CheckBox { Text = "Also set Rhino's Earth Anchor Point from this", Checked = true };
         private readonly Label _info = new Label { Wrap = WrapMode.Word }, _problem = new Label { TextColor = Colors.Firebrick, Wrap = WrapMode.Word };
         private readonly Button _ok = new Button { Text = "Set" };
@@ -63,7 +64,7 @@ namespace RhinoQgis
             Title = "Coordinate system of this document";
             Padding = new Padding(14);
             Resizable = false;
-            MinimumSize = new Size(540, 0);
+            MinimumSize = new Size(560, 0);
             var now = GisProject.Get(doc);
             _crs.Text = now.Crs;
             _east.Text = now.Origin[0].ToString("R", CultureInfo.InvariantCulture);
@@ -82,10 +83,11 @@ namespace RhinoQgis
             var cancel = new Button { Text = "Cancel" };
             cancel.Click += (s, e) => Close(false);
             _ok.Click += (s, e) => { if (Check()) Close(true); };
-            foreach (var box in new[] { _crs, _east, _north, _up }) box.TextChanged += (s, e) => Check();
+            _crs.TextChanged += (s, e) => Check();
+            foreach (var box in new[] { _east, _north, _up }) box.TextChanged += (s, e) => Check();
             DefaultButton = _ok; AbortButton = cancel;
             var layout = new DynamicLayout { Spacing = new Size(8, 8) };
-            layout.AddRow(new Label { Text = "Coordinate system the numbers of this document are in (EPSG code or definition)", Wrap = WrapMode.Word });
+            layout.AddRow(new Label { Text = "Coordinate system of this document (the numbers Rhino's model uses)", Wrap = WrapMode.Word });
             layout.AddRow(_crs);
             layout.AddRow(new Label { Text = "Where Rhino's 0,0,0 lies in that system (east, north, up)" });
             layout.AddRow(new TableLayout(new TableRow(_east, _north, _up)) { Spacing = new Size(6, 0) });

@@ -231,7 +231,7 @@ def document_system(document):
         origin = tuple(float(v) for v in str(document.Strings.GetValue(DOCUMENT_ORIGIN) or "").split(","))
     except ValueError:
         return None
-    if not crs or len(origin) < 2:
+    if not crs or len(origin) < 2 or not all(math.isfinite(v) for v in origin):
         return None
     return crs, (origin + (0.0,))[:3]
 

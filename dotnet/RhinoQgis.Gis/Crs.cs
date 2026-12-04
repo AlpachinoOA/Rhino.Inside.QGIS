@@ -92,10 +92,14 @@ namespace RhinoQgis.Gis
                             for (var i = 0; i < ring.Length; i += 3)
                             {
                                 var moved = transform.Apply(new PPoint(ring[i], ring[i + 1], ring[i + 2]));
+                                if (!Sane(moved.X) || !Sane(moved.Y)) throw new GisException("Some coordinates cannot be converted: they lie outside the area where this coordinate system is defined. Check the coordinate system and the origin.");
                                 ring[i] = moved.X; ring[i + 1] = moved.Y; ring[i + 2] = double.IsNaN(moved.Z) || double.IsInfinity(moved.Z) ? ring[i + 2] : moved.Z;
                             }
                 }
         }
+
+        /// <summary>False for infinity, not-a-number and the huge sentinel PROJ returns when a point cannot be converted.</summary>
+        public static bool Sane(double value) => !double.IsNaN(value) && !double.IsInfinity(value) && Math.Abs(value) < 1e12;
 
         /// <summary>One point from one system to another (east/north or longitude/latitude first, then the height).</summary>
         public static double[] Move(double[] xyz, Crs from, Crs to)

@@ -82,7 +82,8 @@ namespace RhinoQgis
     /// <summary>The coordinate system a CAD file's numbers are in, and the point they are measured from (empty origin = absolute).</summary>
     internal sealed class FrameDialog : Dialog<bool>
     {
-        private readonly TextBox _crs = new TextBox { PlaceholderText = "for example EPSG:32635" }, _east = new TextBox { Text = "0" }, _north = new TextBox { Text = "0" }, _up = new TextBox { Text = "0" };
+        private readonly CrsPicker _crs = new CrsPicker(false);
+        private readonly TextBox _east = new TextBox { Text = "0" }, _north = new TextBox { Text = "0" }, _up = new TextBox { Text = "0" };
         private readonly Label _problem = new Label { TextColor = Colors.Firebrick, Wrap = WrapMode.Word };
         private readonly Button _ok = new Button { Text = "OK" };
         public Frame Result { get; private set; } = new Frame();
@@ -94,7 +95,8 @@ namespace RhinoQgis
             var cancel = new Button { Text = "Cancel" };
             cancel.Click += (s, e) => Close(false);
             _ok.Click += (s, e) => { if (Check()) Close(true); };
-            foreach (var box in new[] { _crs, _east, _north, _up }) box.TextChanged += (s, e) => Check();
+            _crs.TextChanged += (s, e) => Check();
+            foreach (var box in new[] { _east, _north, _up }) box.TextChanged += (s, e) => Check();
             DefaultButton = _ok; AbortButton = cancel;
             var layout = new DynamicLayout { Spacing = new Size(8, 8) };
             layout.AddRow(new Label { Text = intro, Wrap = WrapMode.Word });

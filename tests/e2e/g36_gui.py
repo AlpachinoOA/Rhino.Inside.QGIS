@@ -115,6 +115,62 @@ def new_links_start_from_the_document_and_the_document_follows_its_link():
     return {"document follows the link": origin}
 
 
+def a_point_outside_the_system_is_refused_and_nothing_is_written():
+    from System import Array, Double, Object
+
+    project = project_api()
+    clear_rhino()
+    before = doc().Strings.GetValue("RhinoQgis.Gis.ModelCrs")
+    try:
+        project.GetMethod("Set").Invoke(None, Array[Object]([doc(), "EPSG:32701", Array[Double]([1e12, 1e12, 0.0]), True]))
+        expect(False, "a point outside the system was accepted")
+    except Exception as error:
+        expect("Infinity" not in str(error), str(error))
+    anchor = doc().EarthAnchorPoint
+    expect(abs(anchor.EarthBasepointLatitude) <= 90 and abs(anchor.EarthBasepointLongitude) <= 180, "the Earth Anchor Point was damaged")
+    expect(doc().Strings.GetValue("RhinoQgis.Gis.ModelCrs") == before, "the document was changed by a refused set")
+
+
+def the_coordinate_system_is_in_the_saved_file():
+    import Rhino
+    from System import Array, Double, Object
+
+    project = project_api()
+    project.GetMethod("Set").Invoke(None, Array[Object]([doc(), "EPSG:32635", Array[Double]([500000.0, 4500000.0, 0.0]), True]))
+    path = os.path.join(WORK, "saved.3dm")
+    expect(doc().Write3dmFile(path, Rhino.FileIO.FileWriteOptions()), "the file was not written")
+    again = Rhino.FileIO.File3dm.Read(path)
+    expect(again is not None, "the saved file cannot be read")
+    expect(again.Strings.GetValue("RhinoQgis.Gis.ModelCrs") == "EPSG:32635", "the coordinate system is not in the saved file")
+
+
+def the_coordinate_system_list_finds_systems_by_number_and_words():
+    project_api()
+    catalog = ctx["gis"].GetType("RhinoQgis.Gis.CrsCatalog") or __import__("System").AppDomain.CurrentDomain.GetAssemblies()
+    from System import AppDomain
+    found = None
+    for assembly in AppDomain.CurrentDomain.GetAssemblies():
+        found = found or assembly.GetType("RhinoQgis.Gis.CrsCatalog")
+    expect(found is not None, "the list is not loaded")
+    search = found.GetMethod("Search")
+    from System import Array, Boolean, Int32, Object
+    for text, code in (("32635", 32635), ("UTM zone 35N", 32635), ("TUREF TM30", 5254)):
+        rows = list(search.Invoke(None, Array[Object]([text, Boolean(False), Int32(40)])))
+        expect(any(r.Code == code for r in rows), f"'{text}' did not find {code}: {[r.Code for r in rows][:8]}")
+
+
+def the_windows_that_ask_for_a_coordinate_system_open_with_the_picker():
+    from System import Activator, Array, Double, Object
+
+    project_api()
+    clear_rhino()
+    project_api().GetMethod("Set").Invoke(None, Array[Object]([doc(), "EPSG:32635", Array[Double]([500000.0, 4500000.0, 0.0]), False]))
+    dialog_type = ctx["gis"].GetType("RhinoQgis.ProjectCrsDialog")
+    dialog = Activator.CreateInstance(dialog_type, Array[Object]([doc()]))
+    expect(str(dialog.Crs) == "EPSG:32635", f"the window shows '{dialog.Crs}'")
+    expect(abs(float(dialog.Origin[0]) - 500000.0) < 1e-9, f"the window shows origin {list(dialog.Origin)}")
+
+
 def objects_move_between_systems_like_qgis_says():
     from System import Activator, Array, Object
     from System.Collections.Generic import List
@@ -166,4 +222,6 @@ def a_dxf_export_writes_map_coordinates():
 
 run([install_and_start, setting_the_project_crs_sets_the_earth_anchor_point_like_qgis_would, a_bad_system_is_refused_with_words,
      a_dxf_in_map_coordinates_lands_next_to_rhinos_origin, a_dxf_export_writes_map_coordinates, objects_move_between_systems_like_qgis_says,
-     new_links_start_from_the_document_and_the_document_follows_its_link])
+     new_links_start_from_the_document_and_the_document_follows_its_link, a_point_outside_the_system_is_refused_and_nothing_is_written,
+     the_coordinate_system_is_in_the_saved_file, the_coordinate_system_list_finds_systems_by_number_and_words,
+     the_windows_that_ask_for_a_coordinate_system_open_with_the_picker])

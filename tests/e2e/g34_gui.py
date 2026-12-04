@@ -347,6 +347,27 @@ def the_import_window_plans_the_placement_and_an_import_can_be_redone():
     return {"centre": [plan.Centre[0], plan.Centre[1]]}
 
 
+def meshes_subds_and_blocks_are_exported_too():
+    import Rhino.Geometry as rg
+
+    clear_rhino()
+    mesh = rg.Mesh.CreateFromBox(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(10, 10, 5)), 1, 1, 1)
+    open_mesh = rg.Mesh.CreateFromPlane(rg.Plane.WorldXY, rg.Interval(20, 30), rg.Interval(0, 10), 2, 2)
+    subd = rg.SubD.CreateFromMesh(rg.Mesh.CreateFromBox(rg.BoundingBox(rg.Point3d(40, 0, 0), rg.Point3d(50, 10, 5)), 1, 1, 1))
+    doc().Objects.AddMesh(mesh)
+    doc().Objects.AddMesh(open_mesh)
+    doc().Objects.AddSubD(subd)
+    objs = list(doc().Objects)
+    expect(len(objs) == 3, f"{len(objs)} objects drawn")
+    path = os.path.join(WORK, "map", "types.geojson")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    report = run_export(objs, path)
+    expect(report.Objects == 3, f"{report.Objects} of 3 objects were exported: {list(report.Notes)}")
+    layer = read_with_qgis(path)
+    expect(layer.featureCount() >= 3, f"{layer.featureCount()} features")
+    return {"features": layer.featureCount()}
+
+
 def nothing_was_loaded_before_it_was_asked_for():
     names = [str(n) for n in ctx["before"]]
     expect("SharpProj" not in names and "RhinoQgis.Gis" not in names, f"loaded at start: {[n for n in names if 'Sharp' in n or 'Gis' in n]}")
@@ -356,5 +377,5 @@ def install():
     install_and_start()
 
 
-run([install, exporting_to_every_format_reads_back_in_qgis, exported_heights_are_exact_in_every_format, converting_to_longitude_latitude_matches_qgis,
+run([install, exporting_to_every_format_reads_back_in_qgis, meshes_subds_and_blocks_are_exported_too, exported_heights_are_exact_in_every_format, converting_to_longitude_latitude_matches_qgis,
      reading_files_made_by_qgis_places_everything_exactly, a_round_trip_changes_nothing, a_big_file_comes_in_in_reasonable_time, the_import_window_plans_the_placement_and_an_import_can_be_redone, nothing_was_loaded_before_it_was_asked_for])

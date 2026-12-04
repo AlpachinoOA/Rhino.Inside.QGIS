@@ -203,8 +203,10 @@ namespace RhinoQgis
             var skipped = new Dictionary<string, int>();
             foreach (var obj in objects)
             {
-                var shapes = Shapes(obj.Geometry, tolerance, options.ClosedCurvesAsPolygons, report.Notes);
-                if (shapes == null) { var name = obj.Geometry.ObjectType.ToString(); skipped[name] = skipped.TryGetValue(name, out var c) ? c + 1 : 1; continue; }
+                var shapes = new List<Shape>();
+                foreach (var part in Expand(doc, obj.Geometry, Transform.Identity, 0, report.Notes))
+                    { var made = Shapes(part, tolerance, options.ClosedCurvesAsPolygons, report.Notes); if (made != null) shapes.AddRange(made); }
+                if (shapes.Count == 0) { var name = obj.Geometry.ObjectType.ToString(); skipped[name] = skipped.TryGetValue(name, out var c) ? c + 1 : 1; continue; }
                 foreach (var shape in shapes)
                 {
                     if (!tables.TryGetValue(shape.Kind, out var table)) tables[shape.Kind] = table = new Table { Name = shape.Kind == Kind.Point ? "points" : shape.Kind == Kind.Line ? "lines" : "polygons", Kind = shape.Kind };
@@ -270,6 +272,55 @@ namespace RhinoQgis
             return polyline;
         }
 
+        /// <summary>Blocks opened into their geometry, placed where they sit in the model; other geometry as it is.</summary>
+        private static IEnumerable<GeometryBase> Expand(RhinoDoc doc, GeometryBase geometry, Transform place, int depth, List<string> notes)
+        {
+            if (geometry is InstanceReferenceGeometry reference)
+            {
+                var definition = doc.InstanceDefinitions.FindId(reference.ParentIdefId);
+                if (definition == null || depth > 16) yield break;
+                var note = "Blocks were opened: each of their objects is written with the block's attributes.";
+                if (!notes.Contains(note)) notes.Add(note);
+                foreach (var inner in definition.GetObjects())
+                    foreach (var part in Expand(doc, inner.Geometry, place * reference.Xform, depth + 1, notes)) yield return part;
+                yield break;
+            }
+            var copy = geometry is Extrusion extrusion ? extrusion.ToBrep() : geometry.Duplicate();
+            if (copy == null) yield break;
+            if (!place.IsIdentity && !copy.Transform(place)) yield break;
+            yield return copy;
+        }
+
+        private static Shape? MeshShape(Mesh mesh, double tolerance, List<string> notes)
+        {
+            var shape = new Shape(Kind.Polygon);
+            var bottom = mesh.GetBoundingBox(true).Min.Z;
+            var closed = mesh.IsClosed;
+            var faces = new List<int[]>();
+            for (var i = 0; i < mesh.Faces.Count; i++)
+            {
+                var f = mesh.Faces[i];
+                var corners = f.IsQuad ? new[] { f.A, f.B, f.C, f.D } : new[] { f.A, f.B, f.C };
+                if (closed)
+                {   // a closed mesh is a solid: its footprint is the downward faces at the bottom
+                    var a = mesh.Vertices[corners[0]]; var b = mesh.Vertices[corners[1]]; var c = mesh.Vertices[corners[2]];
+                    var normal = Vector3d.CrossProduct(new Vector3d(b.X - a.X, b.Y - a.Y, b.Z - a.Z), new Vector3d(c.X - a.X, c.Y - a.Y, c.Z - a.Z));
+                    if (!normal.Unitize() || normal.Z > -0.99 || corners.Any(k => mesh.Vertices[k].Z > bottom + Math.Max(tolerance * 10, 1e-6))) continue;
+                }
+                faces.Add(corners);
+            }
+            if (closed && faces.Count == 0) for (var i = 0; i < mesh.Faces.Count; i++) { var f = mesh.Faces[i]; faces.Add(f.IsQuad ? new[] { f.A, f.B, f.C, f.D } : new[] { f.A, f.B, f.C }); }
+            foreach (var corners in faces)
+            {
+                var ring = new double[(corners.Length + 1) * 3];
+                for (var i = 0; i <= corners.Length; i++) { var v = mesh.Vertices[corners[i % corners.Length]]; ring[i * 3] = v.X; ring[i * 3 + 1] = v.Y; ring[i * 3 + 2] = v.Z; }
+                shape.Parts.Add(new List<double[]> { ring });
+            }
+            var note = "Meshes and SubDs are written as one polygon per face (a closed one as its footprint).";
+            if (shape.Parts.Count > 0 && !notes.Contains(note)) notes.Add(note);
+            return shape.Parts.Count == 0 ? null : shape;
+        }
+
         /// <summary>The map shapes of one Rhino geometry, or null when it has none.</summary>
         private static List<Shape>? Shapes(GeometryBase geometry, double tolerance, bool closedAsPolygons, List<string> notes)
         {
@@ -289,6 +340,24 @@ namespace RhinoQgis
                     return new List<Shape> { line };
                 }
                 case Extrusion extrusion: return Shapes(extrusion.ToBrep(), tolerance, closedAsPolygons, notes);
+                case Mesh mesh: { var made = MeshShape(mesh, tolerance, notes); return made == null ? null : new List<Shape> { made }; }
+                case SubD subd: { var mesh = Mesh.CreateFromSubD(subd, 3); if (mesh == null) return null; var made = MeshShape(mesh, tolerance, notes); return made == null ? null : new List<Shape> { made }; }
+                case Surface surface: { var brep = surface.ToBrep(); return brep == null ? null : Shapes(brep, tolerance, closedAsPolygons, notes); }
+                case TextDot dot: return new List<Shape> { Shape.Point(dot.Point.X, dot.Point.Y, dot.Point.Z) };
+                case PointCloud cloud: return cloud.GetPoints().Select(p => Shape.Point(p.X, p.Y, p.Z)).ToList();
+                case Hatch hatch:
+                {
+                    var shape = new Shape(Kind.Polygon);
+                    var rings = new List<double[]>();
+                    foreach (var curve in (hatch.Get3dCurves(true) ?? new Curve[0]).Concat(hatch.Get3dCurves(false) ?? new Curve[0]))
+                    {
+                        var polyline = Trace(curve, tolerance, notes);
+                        if (polyline != null && polyline.Count >= 4) rings.Add(Flat(polyline, true));
+                    }
+                    if (rings.Count == 0) return null;
+                    shape.Parts.Add(rings);
+                    return new List<Shape> { shape };
+                }
                 case Brep brep:
                 {
                     var shape = new Shape(Kind.Polygon);

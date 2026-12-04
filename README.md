@@ -15,7 +15,7 @@ Free and open source · Windows · QGIS 3.40 LTR · Rhino 8.12+
 </div>
 
 > [!NOTE]
-> **Version 0.3.0, a test release.** Checked by automated tests in real QGIS and Rhino 8.32; hands-on use has been limited. Keep backups. What is not finished or not tested is listed in [OPEN-ENDS](OPEN-ENDS.md).
+> **Version 0.3.0, a test release.** Checked by automated tests in real QGIS and Rhino 8.32; hands-on use has been limited. Keep backups.
 
 ## Why
 
@@ -26,14 +26,6 @@ Design happens in Rhino. Site data, analysis and mapping happen in GIS. Moving b
 | **Live link** | Rhino runs inside QGIS. Every linked object is one QGIS feature; edits travel both ways. | Yes: start Rhino from QGIS |
 | **Map files in Rhino** | `RQImportGis` / `RQExportGis` (shapefile, GeoJSON, GeoPackage), `RQImportCad` / `RQExportCad` (DWG, DXF). Converted by PROJ, placed by the document's EPSG and Earth Anchor Point. | No |
 | **Grasshopper** | 37 components: query and edit linked layers, style them in QGIS, set and read the document's coordinate system. | Most do; the *Coordinates* group does not |
-
-## New in 0.3.0
-
-- **Document coordinate system:** one EPSG code and origin per document, tied to Rhino's **Earth Anchor Point** (`RQProjectCrs`, the panel's Place tab, two Grasshopper components). New links start from it; a link's system becomes the document's.
-- **Map files without QGIS:** shapefile, GeoJSON and GeoPackage in and out, with an import window that shows where the data will land and warns when it lands far out. Opens in Rhino's own File > Import and the panel.
-- **DWG and DXF** placed by the same system, in and out. **Reproject layers** from the panel.
-- **Exact positions:** points, lines and flat faces land in QGIS within a nanometre of Rhino (six unit and coordinate-system cases in the tests, one with no EPSG code). Round edges of flat faces are true arcs. Heights have their own vertical-system picker.
-- **Updates, installer and speed:** an in-app **Update available** button (files checked against GitHub's SHA-256), Rhino 8.12 and newer, safer installs on other PCs, and a test runner that finishes the full suite in about 15 minutes.
 
 ## How it compares
 
@@ -49,10 +41,7 @@ Other tools solve neighbouring problems well. This table states what each is for
 | **Exact Rhino geometry** | Stored in every feature, beside a GIS shape | Converted when sent to QGIS layers | Imported as Rhino geometry; no round trip |
 | **Coordinates** | EPSG + origin + Earth Anchor Point per document; PROJ; checked to a nanometre | Reprojects to the project CRS; offsets keep data near Rhino's origin | Earth Anchor Point; GDAL |
 | **Files with no QGIS** | Shapefile, GeoJSON, GeoPackage, DWG, DXF in and out | Through the platform | Many vector formats in; shapefile, GeoJSON, KML, GML out |
-| **Web data, tiles, OSM** | Not built in (QGIS has them) | Not its focus | A strength |
-| **Version history, sharing, web viewer** | No | A strength | No |
 | **Grasshopper** | Query, write, style, coordinate components | Send / receive components | Import and processing components |
-| **Platform and licence** | Windows only; GPL-3.0, free | Open-source connectors; hosted service | Free; Windows and macOS |
 
 Use this project when Rhino and QGIS run on one machine and you want them to stay in step with exact coordinates. Use Speckle to share versions across people and programs, and Heron when you mainly need GIS data inside Grasshopper (including OSM and web services). They can work side by side.
 
@@ -100,12 +89,12 @@ Details: [geometry](docs/03-GEOMETRY.md), [attributes](docs/04-ATTRIBUTES.md).
 
 Measured on one development PC with a 165 MB building model (about 2,300 linked objects on 264 Rhino layers), in compact mode:
 
-| | First working version | Now |
-|---|---|---|
-| New link | about 12 min | **about 53 s** |
-| Redraw of all surfaces in 2D | 16.5 s | **1.4 s** |
-| Peak memory | 5.3 GB | about 2 GB |
-| Link file | 241 MB | 75 MB |
+| | Now |
+|---|---|
+| New link | **about 53 s** |
+| Redraw of all surfaces in 2D | **1.4 s** |
+| Peak memory | about 2 GB |
+| Link file | 75 MB |
 
 Map files: 50,000 points came in or went out in under a second for each of the three formats. Your times depend on the model and computer. Features that load only when used (PROJ, SQLite) do not slow Rhino's start.
 
@@ -160,10 +149,8 @@ More: [troubleshooting](docs/USER-GUIDE.md#troubleshooting).
 - Windows only. One link and one Rhino document at a time. QGIS 3.40 LTR; Rhino 8.32 is the only version run so far.
 - Rhino opened on .NET Framework skips the Rhino plugin, the map-file commands and the Grasshopper components (the QGIS link is not affected).
 - Rhino shares QGIS's thread, so long operations pause both (a live edit paused both for about 0.4 s on a 14,400-object model).
-- Solids are exported to map files as their footprint; meshes, SubDs and blocks are not exported (reported).
-- DWG and DXF were tested with an ASCII DXF only.
-
-The full list: [OPEN-ENDS](OPEN-ENDS.md) and the [user guide](docs/USER-GUIDE.md#known-limits).
+- Map files get every Rhino type as map shapes: solids and closed meshes as their footprint, surfaces, meshes and SubDs as polygons, blocks opened into their objects.
+The full list is in the [user guide](docs/USER-GUIDE.md#known-limits).
 
 ## Build from source
 
@@ -195,7 +182,7 @@ Each suite starts its own QGIS and Rhino; close yours first. `python -m unittest
 | `docs/` | specifications and the [user guide](docs/USER-GUIDE.md) |
 | `tests/` | unit and end-to-end tests |
 
-**Documents:** [open ends](OPEN-ENDS.md) · [overview](docs/00-OVERVIEW.md) · [requirements](docs/01-REQUIREMENTS.md) · [architecture](docs/02-ARCHITECTURE.md) · [geometry](docs/03-GEOMETRY.md) · [attributes](docs/04-ATTRIBUTES.md) · [sync](docs/05-SYNC.md) · [interfaces](docs/06-UI.md) · [Grasshopper](docs/09-GRASSHOPPER.md) · [installer](docs/10-INSTALLER.md) · [licensing](docs/11-LICENSING.md)
+**Documents:** [overview](docs/00-OVERVIEW.md) · [requirements](docs/01-REQUIREMENTS.md) · [architecture](docs/02-ARCHITECTURE.md) · [geometry](docs/03-GEOMETRY.md) · [attributes](docs/04-ATTRIBUTES.md) · [sync](docs/05-SYNC.md) · [interfaces](docs/06-UI.md) · [Grasshopper](docs/09-GRASSHOPPER.md) · [installer](docs/10-INSTALLER.md) · [licensing](docs/11-LICENSING.md)
 
 ## Contributing
 

@@ -62,6 +62,7 @@ namespace RhinoQgis
                 _drawing.SetSilently(1);
             }
             _live.SetSilently(1);
+            if (_layers.Count > ManyLayers) _compact.SetSilently(1);   // many layers make linking and QGIS slow: decided for the user, and said below
             _autoSave.SetSilently(1);
 
             // suggestions follow the typing, after a short pause
@@ -108,26 +109,52 @@ namespace RhinoQgis
             }
             else
             {
-                layout.AddRow(_crs);
-                layout.AddRow(_matches);
-                layout.AddRow(_crsDetails);
-                layout.AddRow(Skin.Note("Filled in " + Reply.TextOf(options, "crsNote") + ". Rhino units: " +
-                                        Reply.TextOf(options, "units") + "."));
-                layout.AddRow(Skin.Header("Where is Rhino's 0,0,0 on the map?"));
-                layout.AddRow(Skin.Side(_origin[0], _origin[1], _origin[2]));
-                layout.AddRow(Skin.Note("Filled in: " + Reply.TextOf(options, "originNote") + "."));
+                var crsNote = Reply.TextOf(options, "crsNote");
+                var originNote = Reply.TextOf(options, "originNote");
+                var summary = Skin.Note();
+                void Summarise()
+                {
+                    var name = _crs.Text.Trim().Length > 0 ? " (" + Reply.TextOf(options, "units") + ")" : "";
+                    summary.Text = _crs.Text.Trim().Length == 0
+                        ? "No coordinate system could be chosen for you: pick one below."
+                        : $"Map coordinate system: {_crs.Text.Trim()}{name}\n  chosen from {crsNote}\n" +
+                          $"Rhino's 0,0,0 is at {_origin[0].Text}, {_origin[1].Text}, {_origin[2].Text} on the map\n  chosen from {originNote}";
+                }
+                Summarise();
+                var adjust = new StackLayout { Orientation = Orientation.Vertical, Spacing = 4, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                adjust.Items.Add(_crs);
+                adjust.Items.Add(_matches);
+                adjust.Items.Add(_crsDetails);
+                adjust.Items.Add(Skin.Header("Where is Rhino's 0,0,0 on the map?"));
+                adjust.Items.Add(Skin.Side(_origin[0], _origin[1], _origin[2]));
+                adjust.Items.Add(Skin.Note("The model may be drawn anywhere: place it exactly later on the Map tab."));
+                adjust.Visible = _crs.Text.Trim().Length == 0;
+                var change = new FlatBtn(adjust.Visible ? "Hide" : "Change…");
+                change.Click += (s, e) => { adjust.Visible = !adjust.Visible; change.Text = adjust.Visible ? "Hide" : "Change…"; };
+                _crs.TextChanged += (s, e) => Summarise();
+                foreach (var box in _origin) box.TextChanged += (s, e) => Summarise();
+                layout.AddRow(summary);
+                layout.AddRow(Skin.Side(change));
+                layout.AddRow(adjust);
             }
             layout.AddRow(Skin.Header("QGIS layers"));
             layout.AddRow(Skin.Field("Compact mode", _compact,
                 "At most three QGIS layers (points, lines, polygons) instead of one per Rhino layer. Each feature keeps its Rhino layer name; the QGIS legend shows and hides Rhino layers."));
             layout.AddRow(Skin.Note(_layers.Count > ManyLayers
-                ? $"This model has {_layers.Count} layers: compact mode is recommended, it links much faster."
+                ? $"This model has {_layers.Count} layers, so compact mode is switched on for you: it links much faster. Switch it off above if you want one QGIS layer per Rhino layer."
                 : "Compact mode: three QGIS layers in all, whatever the number of Rhino layers."));
             layout.AddRow(Skin.Header("Rhino layers to link"));
             layout.Add(new Scrollable { Content = list, Border = BorderType.None, BackgroundColor = Skin.Card }, yscale: true);
-            layout.AddRow(Skin.Field("Also add empty QGIS:: drawing layers", _drawing));
-            layout.AddRow(Skin.Field("Go live afterwards", _live));
-            layout.AddRow(Skin.Field("Save in QGIS automatically", _autoSave));
+            var more = new StackLayout { Orientation = Orientation.Vertical, Spacing = 4, HorizontalContentAlignment = HorizontalAlignment.Stretch, Visible = false };
+            more.Items.Add(Skin.Field("Also add empty QGIS:: drawing layers", _drawing));
+            more.Items.Add(Skin.Field("Go live afterwards", _live));
+            more.Items.Add(Skin.Field("Save in QGIS automatically", _autoSave));
+            var options2 = new FlatBtn("Change…");
+            options2.Click += (s, e) => { more.Visible = !more.Visible; options2.Text = more.Visible ? "Hide" : "Change…"; };
+            layout.AddRow(Skin.Note("After creating: the link goes live (changes follow both ways) and QGIS saves what the link writes."
+                                    + (_layers.Count == 0 ? " Empty QGIS:: layers are added for you to draw on." : "")));
+            layout.AddRow(Skin.Side(options2));
+            layout.AddRow(more);
             layout.AddRow(Skin.Side(cancel, create));
             Content = layout;
         }

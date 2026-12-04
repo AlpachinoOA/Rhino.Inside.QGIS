@@ -72,16 +72,40 @@ def _usable(crs):
     return flat.isValid() and not flat.isGeographic()
 
 
-def _view_centre():
-    """The centre of the QGIS map as (point, coordinate system), or (None, None)."""
+def _degrees_wide(rect, source):
+    try:
+        return QgsCoordinateTransform(source, QgsCoordinateReferenceSystem("EPSG:4326"),
+                                      QgsProject.instance()).transformBoundingBox(rect).width()
+    except Exception:
+        return 360.0
+
+
+def _view():
+    """(rectangle, coordinate system, "map" or "layers") of the place the user means: the QGIS map when it is zoomed to
+    a region, else the extent of the project's layers; (None, None, "") when neither says anything."""
     from qgis.utils import iface
 
-    if iface is None:
-        return None, None
-    canvas = iface.mapCanvas()
-    if canvas.extent().isEmpty():
-        return None, None
-    return canvas.extent().center(), canvas.mapSettings().destinationCrs()
+    best = None
+    if iface is not None:
+        canvas = iface.mapCanvas()
+        if not canvas.extent().isEmpty():
+            best = (canvas.extent(), canvas.mapSettings().destinationCrs(), "map")
+    if best is not None and best[1].isValid() and _degrees_wide(best[0], best[1]) < 20:
+        return best
+    try:
+        project = QgsProject.instance()
+        full = project.viewSettings().fullExtent()
+        if not full.isEmpty() and project.crs().isValid() and _degrees_wide(full, project.crs()) < 20:
+            return full, project.crs(), "layers"
+    except Exception:
+        pass
+    return best if best is not None else (None, None, "")
+
+
+def _view_centre():
+    """The centre of the place (see _view) as (point, coordinate system), or (None, None)."""
+    rect, source, _ = _view()
+    return (rect.center(), source) if rect is not None else (None, None)
 
 
 def _transformed(point, source, target):
@@ -173,20 +197,21 @@ def suggested_crs():
                 and abs(degrees.y()) < 84 and iface_shows_a_region():
             zone = int((degrees.x() + 180) // 6) % 60 + 1
             code = f"EPSG:{(32600 if degrees.y() >= 0 else 32700) + zone}"
-            return code, "the UTM zone under the middle of the QGIS map: check it"
+            why = ""
+            if project.isValid() and vcrs.horizontal(project).isGeographic():
+                why = f"your QGIS project uses {project.authid()} (degrees), which has no lengths for Rhino, so "
+            return code, why + "the UTM zone under " + _place_name() + ": check it"
     return "", "type the EPSG code of a projected system, for example your UTM zone"
 
 
 def iface_shows_a_region():
-    """Whether the map is zoomed in enough (under 20 degrees wide) to mean a place."""
-    from qgis.utils import iface
+    """Whether the map (or, failing that, the layers) is zoomed in enough (under 20 degrees wide) to mean a place."""
+    rect, source, _ = _view()
+    return rect is not None and source.isValid() and _degrees_wide(rect, source) < 20
 
-    centre, source = _view_centre()
-    if centre is None:
-        return False
-    box = QgsCoordinateTransform(source, QgsCoordinateReferenceSystem("EPSG:4326"),
-                                 QgsProject.instance()).transformBoundingBox(iface.mapCanvas().extent())
-    return box.width() < 20
+
+def _place_name():
+    return "the middle of your QGIS layers" if _view()[2] == "layers" else "the middle of the QGIS map"
 
 
 def suggested_origin(crs_text, box, metres_per_model_unit):
@@ -205,8 +230,8 @@ def suggested_origin(crs_text, box, metres_per_model_unit):
         if here is not None and math.isfinite(here.x()) and math.isfinite(here.y()) \
                 and (abs(here.x()) > 1000 or abs(here.y()) > 1000):
             return ((round(here.x() / 100) * 100.0, round(here.y() / 100) * 100.0, 0.0),
-                    "the middle of the QGIS map; place the model exactly later on the Map tab")
-    return (0.0, 0.0, 0.0), "type where Rhino's 0,0,0 is, or place the model later on the Place tab"
+                    _place_name() + "; place the model exactly later on the Map tab")
+    return (0.0, 0.0, 0.0), "type where Rhino's 0,0,0 is, or place the model later on the Map tab"
 
 
 def default_path(document):

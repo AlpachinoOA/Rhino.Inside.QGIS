@@ -90,7 +90,7 @@ namespace RhinoQgis
 
         public FrameDialog(string title, string intro, string crs, string okText = "OK")
         {
-            Title = title; Padding = new Padding(14); Resizable = false; MinimumSize = new Size(520, 0);
+            Title = title; Padding = new Padding(14); 
             _crs.Text = crs; _ok.Text = okText;
             var cancel = new Button { Text = "Cancel" };
             cancel.Click += (s, e) => Close(false);
@@ -105,8 +105,8 @@ namespace RhinoQgis
             layout.AddRow(new Label { Text = "The point the numbers are measured from, in that system (east, north, up). 0, 0, 0 means they are map coordinates." });
             layout.AddRow(new TableLayout(new TableRow(_east, _north, _up)) { Spacing = new Size(6, 0) });
             layout.AddRow(_problem);
-            layout.AddRow(new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) });
-            Content = layout;
+            var buttons = new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) };
+            DialogShell.Apply(this, layout, buttons, 600, 560);
             Check();
         }
 

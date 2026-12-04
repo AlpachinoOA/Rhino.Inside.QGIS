@@ -23,7 +23,7 @@ namespace RhinoQgis
 
         public LayersDialog(RhinoDoc doc, ProjectCrs project)
         {
-            Title = "Reproject layers into " + project.Crs; Padding = new Padding(14); Resizable = false; MinimumSize = new Size(540, 0);
+            Title = "Reproject layers into " + project.Crs; Padding = new Padding(14); 
             _crs.Text = project.Crs;
             var selected = new HashSet<int>(doc.Objects.GetSelectedObjects(false, false).Select(o => o.Attributes.LayerIndex));
             var list = new StackLayout { Spacing = 2 };
@@ -50,8 +50,8 @@ namespace RhinoQgis
             layout.AddRow(new Label { Text = "The point they are measured from, in that system (east, north, up); 0, 0, 0 for map coordinates" });
             layout.AddRow(new TableLayout(new TableRow(_east, _north, _up)) { Spacing = new Size(6, 0) });
             layout.AddRow(_problem);
-            layout.AddRow(new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) });
-            Content = layout;
+            var buttons = new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) };
+            DialogShell.Apply(this, layout, buttons, 620, 700);
             Check();
         }
 

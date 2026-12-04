@@ -157,8 +157,6 @@ namespace RhinoQgis
             _doc = doc; _prepared = prepared; _project = GisProject.Get(doc);
             Title = "Import " + System.IO.Path.GetFileName(prepared.Path);
             Padding = new Padding(14);
-            Resizable = false;
-            MinimumSize = new Size(560, 0);
             var remembered = GisRhino.RememberedOptions(doc);
             _fileCrs.Text = prepared.FileCrs;
             _modelCrs.Text = remembered.ModelCrs;
@@ -196,8 +194,8 @@ namespace RhinoQgis
             layout.AddRow(_replace);
             layout.AddRow(_summary);
             layout.AddRow(_warning);
-            layout.AddRow(new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) });
-            Content = layout;
+            var buttons = new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) };
+            DialogShell.Apply(this, layout, buttons, 620, 720);
             Refresh(true);
         }
 

@@ -62,8 +62,6 @@ namespace RhinoQgis
             _doc = doc;
             Title = "Coordinate system of this document";
             Padding = new Padding(14);
-            Resizable = false;
-            MinimumSize = new Size(560, 0);
             var now = GisProject.Get(doc);
             _crs.Text = now.Crs;
             _east.Text = now.Origin[0].ToString("R", CultureInfo.InvariantCulture);
@@ -93,8 +91,8 @@ namespace RhinoQgis
             layout.AddRow(new Label { Text = "Rhino's Earth Anchor Point is set to match.", TextColor = Colors.Gray });
             layout.AddRow(_info);
             layout.AddRow(_problem);
-            layout.AddRow(new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) });
-            Content = layout;
+            var buttons = new TableLayout(new TableRow(new TableCell(null, true), cancel, _ok)) { Spacing = new Size(8, 0) };
+            DialogShell.Apply(this, layout, buttons, 600, 560);
             Check();
         }
 

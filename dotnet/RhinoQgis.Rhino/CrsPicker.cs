@@ -8,13 +8,34 @@ using RhinoQgis.Gis;
 
 namespace RhinoQgis
 {
+    /// <summary>The layout every window with a coordinate system picker uses: the buttons stay at the bottom, below content that takes the rest,
+    /// and the window can be resized. (A fixed-size window pushed its buttons out of sight.)</summary>
+    internal static class DialogShell
+    {
+        public static void Apply(Dialog dialog, Control body, Control buttons, int width, int height)
+        {
+            dialog.Resizable = true;
+            dialog.ClientSize = new Size(width, height);
+            dialog.MinimumSize = new Size(Math.Min(width, 480), 320);
+            dialog.Content = new TableLayout
+            {
+                Spacing = new Size(0, 8),
+                Rows =
+                {
+                    new TableRow(body) { ScaleHeight = true },
+                    new TableRow(buttons),
+                },
+            };
+        }
+    }
+
     /// <summary>A coordinate system chooser for Rhino's own windows: type a number or words (32635, UTM 35N, TUREF) and pick
     /// from the matches. A full definition (EPSG:xxxx, well-known text, a PROJ string) can still be typed or pasted.
     /// <c>Text</c> is the chosen system, or empty while none is chosen.</summary>
     internal sealed class CrsPicker : DynamicLayout
     {
         private readonly TextBox _search = new TextBox();
-        private readonly ListBox _matches = new ListBox { Height = 96 };
+        private readonly ListBox _matches = new ListBox { Height = 84 };
         private readonly Label _chosen = new Label { Wrap = WrapMode.Word };
         private readonly bool _geographic;
         private List<CrsCatalog.Entry> _found = new List<CrsCatalog.Entry>();

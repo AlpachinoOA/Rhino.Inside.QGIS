@@ -147,6 +147,9 @@ class ActiveLink:
         if apply:
             apply()
 
+    def set_downsample_pictures(self, on):
+        self._store_settings(replace(self.settings, downsample_pictures=bool(on)))
+
     def set_auto_commit(self, on):
         self._store_settings(replace(self.settings, auto_commit=bool(on)))
 

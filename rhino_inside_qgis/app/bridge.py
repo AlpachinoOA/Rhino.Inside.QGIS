@@ -192,7 +192,7 @@ class Bridge:
                             "direction": settings.layer_directions.get(l.table, "both")} for l in link.layers],
                 "crs": settings.crs, "verticalCrs": settings.vertical_crs, "origin": list(settings.origin),
                 "rotation": settings.rotation, "units": settings.rhino_units, "display": settings.proxy_mode,
-                "quality": settings.quality, "autoSave": settings.auto_commit,
+                "quality": settings.quality, "autoSave": settings.auto_commit, "downsamplePictures": settings.downsample_pictures,
                 "curveAccuracy": settings.curve_accuracy_mm, "curves": settings.curves}
 
     # -- link settings and the layers it covers ------------------------------------
@@ -201,6 +201,9 @@ class Bridge:
 
     def _cmd_auto_save(self, on):
         return self._outcome(self._controller.set_auto_commit(bool(on)))
+
+    def _cmd_downsample_pictures(self, on):
+        return self._outcome(self._controller.set_downsample_pictures(bool(on)))
 
     def _cmd_layer_direction(self, table, direction):
         return self._outcome(self._controller.set_layer_direction(table, direction))

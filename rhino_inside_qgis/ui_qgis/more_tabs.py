@@ -92,6 +92,12 @@ class LayersTab(QWidget):
         self.auto_save.setToolTip(tr("Layers with your own unsaved edits are never saved for you."))
         self.auto_save.clicked.connect(controller.set_auto_commit)
         layout.addWidget(self.auto_save)
+        self.downsample = QCheckBox(tr("Make large pictures smaller in QGIS"))
+        self.downsample.setObjectName("downsamplePictures")
+        self.downsample.setToolTip(tr("Rhino's pictures wider or taller than 4096 pixels are shown in QGIS at 4096 pixels. Rhino is not changed. "
+                                      "Very large pictures are always prepared in the background."))
+        self.downsample.clicked.connect(controller.set_downsample_pictures)
+        layout.addWidget(self.downsample)
         self._name = None
 
     # -- which layers are linked ------------------------------------------------
@@ -192,6 +198,7 @@ class LayersTab(QWidget):
             rows.append((info.table, info.family, where, count, ""))
         _fill(self.table, rows)
         self.auto_save.setChecked(settings.auto_commit)
+        self.downsample.setChecked(settings.downsample_pictures)
         self.every_layer.setChecked(settings.all_layers)
         self.by_height.setChecked(settings.draw_by_height)
         self.accuracy.setValue(settings.curve_accuracy_mm)

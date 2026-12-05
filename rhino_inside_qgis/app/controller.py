@@ -519,13 +519,13 @@ class Controller:
         self._remember("layers changed")
         self._set(link_summary=summary)
 
-    def _pictures_follow(self):
+    def _pictures_follow(self, force=False):
         if self._link is None or not hasattr(self._link, "sync_scope"):
             return
         try:
             from .. import pictures
 
-            if pictures.changed():
+            if pictures.changed() or force:
                 pictures.refresh(self._link)
         except Exception:
             log.debug("Pictures were not followed", exc_info=True)
@@ -721,6 +721,14 @@ class Controller:
             self._link.set_auto_commit(on)
 
         return self._link_action("Auto-save", run)
+
+    def set_downsample_pictures(self, on: bool) -> bool:
+        def run():
+            self._need_link()
+            self._link.set_downsample_pictures(on)
+            self._pictures_follow(force=True)
+
+        return self._link_action("Picture size", run)
 
     def set_layer_direction(self, table: str, direction: str) -> bool:
         def run():

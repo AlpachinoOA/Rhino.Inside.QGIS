@@ -53,13 +53,14 @@ namespace RhinoQgis
                 RhinoDoc.ModifyObjectAttributes += (s, e) => Mark(e.RhinoObject);
                 RhinoDoc.ReplaceRhinoObject += (s, e) => { Mark(e.OldRhinoObject); Mark(e.NewRhinoObject); };
             }
+            if (GisRhino.TakeBackgroundDone()) _dirty = true;
             var was = _dirty;
             _dirty = false;
             return was;
         }
 
         /// <summary>For a live link: the document's pictures as GeoTIFF files in the folder (files prefixed "file:", then notes).</summary>
-        public static List<string> PicturesForLink(string folder, string crs, double[] origin) =>
-            GisRhino.WritePicturesForLink(RhinoDoc.ActiveDoc, folder, crs, origin);
+        public static List<string> PicturesForLink(string folder, string crs, double[] origin, bool downsample) =>
+            GisRhino.WritePicturesForLink(RhinoDoc.ActiveDoc, folder, crs, origin, downsample);
     }
 }

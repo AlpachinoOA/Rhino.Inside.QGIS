@@ -234,6 +234,52 @@ def a_picture_that_is_moved_turned_or_scaled_follows_in_qgis_live():
     return {"checked": "moved, turned, scaled"}
 
 
+def a_very_large_picture_is_prepared_in_the_background_and_can_be_made_smaller():
+    import time
+    import Rhino.Geometry as rg
+    from System import Guid
+    from osgeo import gdal
+    from qgis.core import QgsProject, QgsRasterLayer
+    from qgis.PyQt.QtGui import QImage, qRgba
+    from rhino_inside_qgis import pictures
+    from rhino_inside_qgis.rhino_adapter.side import active_document
+
+    image = QImage(4300, 4000, QImage.Format_ARGB32)      # over 16 million pixels
+    image.fill(qRgba(10, 120, 200, 255))
+    source = os.path.join(WORK, "large_picture.png")
+    expect(image.save(source), "the large test picture was not saved")
+    document = active_document()
+    made = document.Objects.AddPictureFrame(rg.Plane(rg.Point3d(500, 500, 0), rg.Vector3d.XAxis, rg.Vector3d.YAxis), source, False, 43.0, 40.0, True, True)
+    expect(made != Guid.Empty, "Rhino did not make the large picture")
+
+    def mine():
+        tail = made.ToString("N")[:8] + ".tif"
+        return [l for l in QgsProject.instance().mapLayers().values() if isinstance(l, QgsRasterLayer) and l.source().lower().endswith(tail)]
+
+    def width_when_ready(seconds=40):
+        end = time.time() + seconds
+        while time.time() < end:
+            wait(0.4)
+            for layer in mine():
+                if layer.isValid():
+                    return layer.width()
+        return 0
+
+    began = time.time()
+    control().set_downsample_pictures(True)      # looks at the pictures at once
+    expect(time.time() - began < 4.0, f"the large picture held the app for {time.time() - began:.1f} s")
+    expect(width_when_ready() == 4096, f"the picture should come in at 4096 pixels, it is {width_when_ready(1)}")
+    control().set_downsample_pictures(False)
+    end = time.time() + 40
+    while time.time() < end and not (mine() and mine()[0].width() == 4300):
+        wait(0.4)
+    expect(mine() and mine()[0].width() == 4300, f"the full size picture did not come back: {[l.width() for l in mine()]}")
+    for layer in mine():
+        QgsProject.instance().removeMapLayer(layer.id())
+    document.Objects.Delete(made, True)
+    return {"checked": "background write, 4096 downsample, full size again"}
+
+
 def a_qgis_raster_comes_to_rhino_and_does_not_bounce_back():
     from osgeo import gdal, osr
     from qgis.core import QgsProject, QgsRasterLayer
@@ -454,7 +500,7 @@ def install():
 
 run([install, suggestions_when_the_project_is_in_degrees, typing_a_coordinate_system_gives_suggestions,
      one_click_links_the_models_own_layers, pictures_show_with_their_image_in_the_exact_place,
-     a_picture_that_is_moved_turned_or_scaled_follows_in_qgis_live, a_qgis_raster_comes_to_rhino_and_does_not_bounce_back,
+     a_picture_that_is_moved_turned_or_scaled_follows_in_qgis_live, a_very_large_picture_is_prepared_in_the_background_and_can_be_made_smaller, a_qgis_raster_comes_to_rhino_and_does_not_bounce_back,
      drawing_on_your_own_layer_keeps_syncing_live, a_saved_model_gets_a_file_name_and_go_live_works,
      a_model_in_map_coordinates_stays_where_it_is, mistakes_are_explained_and_change_nothing,
      an_empty_model_gets_drawing_layers, the_panel_offers_it_and_the_window_returns_the_choices])

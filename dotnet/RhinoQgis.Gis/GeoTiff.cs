@@ -17,11 +17,15 @@ namespace RhinoQgis.Gis
         /// <param name="topLeft">Map position of the outer corner of the top left pixel (east, north).</param>
         /// <param name="acrossPerPixel">Map step along one pixel to the right (east, north).</param>
         /// <param name="downPerPixel">Map step along one pixel down (east, north).</param>
-        public static void Write(string path, int width, int height, byte[] rgba, double[] topLeft, double[] acrossPerPixel, double[] downPerPixel, Crs crs)
+        public static void Write(string path, int width, int height, byte[] rgba, double[] topLeft, double[] acrossPerPixel, double[] downPerPixel, Crs crs) =>
+            Write(path, width, height, rgba, topLeft, acrossPerPixel, downPerPixel, crs.Epsg, crs.Epsg <= 0 ? crs.Wkt1() : null);
+
+        /// <summary>The same with the coordinate system given as its number, or as its definition when it has no number (so a thread
+        /// that has no coordinate system object can write it).</summary>
+        public static void Write(string path, int width, int height, byte[] rgba, double[] topLeft, double[] acrossPerPixel, double[] downPerPixel, int epsg, string? wkt1)
         {
             if (width <= 0 || height <= 0 || rgba.Length != width * height * 4) throw new GisException("The picture has no pixels.");
             if ((long)width * height * 4 > 1_800_000_000L) throw new GisException("The picture is too large for a GeoTIFF file (over 1.8 GB of pixels).");
-            var epsg = crs.Epsg;
             var rowsPerStrip = Math.Max(1, Math.Min(height, (1 << 20) / (width * 4)));
             var strips = new List<byte[]>();
             for (var row = 0; row < height; row += rowsPerStrip)
@@ -76,9 +80,9 @@ namespace RhinoQgis.Gis
             file.Position = 4; w.Write(directory);
             w.Flush();
 
-            if (epsg <= 0)
+            if (epsg <= 0 && wkt1 != null)
             {   // no EPSG number: the definition goes beside the file, where GDAL and QGIS look for it
-                var text = "<PAMDataset><SRS>" + SecurityElement.Escape(crs.Wkt1()) + "</SRS></PAMDataset>";
+                var text = "<PAMDataset><SRS>" + SecurityElement.Escape(wkt1) + "</SRS></PAMDataset>";
                 File.WriteAllText(path + ".aux.xml", text, new UTF8Encoding(false));
             }
         }

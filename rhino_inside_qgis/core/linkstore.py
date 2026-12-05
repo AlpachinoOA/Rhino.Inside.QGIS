@@ -50,6 +50,7 @@ class LinkSettings:
     # how far a curve's display copy may stray from the curve; 0 = by the quality setting
     curve_accuracy_mm: float = 0.0
     auto_commit: bool = False  # save what a sync writes into QGIS
+    downsample_pictures: bool = False  # QGIS gets large Rhino pictures made smaller (4096 pixels a side)
     draw_by_height: bool = False  # QGIS draws higher things on top (new links switch it on)
     compact_paths: list = field(default_factory=list)  # Rhino layers of a compact link
     layer_directions: Mapping[str, str] = field(default_factory=dict)  # table -> restricted direction
@@ -74,6 +75,8 @@ class LinkSettings:
             raise ValueError("invalid layer setting")
         if not isinstance(self.curves, bool):
             raise ValueError("invalid curve setting")
+        if not isinstance(self.downsample_pictures, bool):
+            raise ValueError("invalid picture setting")
         if not isinstance(self.auto_commit, bool) or not isinstance(self.layer_directions, dict):
             raise ValueError("invalid sync settings")
         for table, direction in self.layer_directions.items():

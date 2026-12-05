@@ -64,6 +64,7 @@ namespace RhinoQgis
         private readonly TextBox _layerPath = Skin.Input("Rhino layer, e.g. Site::Roads");
         private readonly TextBox _accuracy = Skin.Input("mm, 0 = automatic");
         private readonly Seg _autoSave = new Seg("Off", "On");
+        private readonly Seg _downsample = new Seg("Off", "On");
         private List<JsonElement> _layerRows = new List<JsonElement>();
 
         // Review
@@ -324,6 +325,7 @@ namespace RhinoQgis
                 });
             };
             _autoSave.Changed += (s, e) => { if (!_updating) Guard(() => Actions.Run("auto_save", new { on = _autoSave.Index == 1 })); };
+            _downsample.Changed += (s, e) => { if (!_updating) Guard(() => Actions.Run("downsample_pictures", new { on = _downsample.Index == 1 })); };
             var move = Button("Move to this path", () => LayerChange("move_layer", row =>
                 new { old_path = Reply.TextOf(row, "rhinoPath"), new_path = _layerPath.Text }));
             var unlink = Button("Unlink…", () =>
@@ -347,7 +349,7 @@ namespace RhinoQgis
                 RefreshLayers();
             });
             var refresh = Button("Refresh", RefreshLayers);
-            Needs(refresh, _layerDirection, _autoSave, move, unlink, add, accuracy);
+            Needs(refresh, _layerDirection, _autoSave, _downsample, move, unlink, add, accuracy);
             return PageOf(
                 Skin.Header("Linked layers"), _layers, _layerList, refresh,
                 Skin.Field("Direction of this layer", _layerDirection),
@@ -357,7 +359,8 @@ namespace RhinoQgis
                 Skin.Header("Display and saving"),
                 Skin.Field("Curve accuracy (mm)", Skin.Side(_accuracy, accuracy),
                     "How far the QGIS copy of a NURBS curve may stray from the true curve."),
-                Skin.Field("Auto-save in QGIS", _autoSave, "Your own unsaved edits are never saved for you."));
+                Skin.Field("Auto-save in QGIS", _autoSave, "Your own unsaved edits are never saved for you."),
+                Skin.Field("Smaller pictures in QGIS", _downsample, "Pictures over 4096 pixels a side are shown in QGIS at 4096. Rhino is not changed."));
         }
 
         private readonly StackLayout _fixes = new StackLayout { Orientation = Orientation.Vertical, Spacing = 4, HorizontalContentAlignment = HorizontalAlignment.Stretch, Visible = false };
@@ -688,6 +691,7 @@ namespace RhinoQgis
             var wasUpdating = _updating;
             _updating = true;
             _autoSave.SetSilently(reply.Flag("autoSave") ? 1 : 0);
+            _downsample.SetSilently(reply.Flag("downsamplePictures") ? 1 : 0);
             _accuracy.Text = reply.Data.GetProperty("curveAccuracy").GetDouble().ToString("0.###", Inv);
             _updating = wasUpdating;
         }

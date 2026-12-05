@@ -75,7 +75,7 @@ def refresh(link):
         return []
     folder = os.path.join(os.path.dirname(path), os.path.splitext(os.path.basename(path))[0] + "_pictures")
     origin = System.Array[System.Double]([float(v) for v in settings.origin])
-    reply = method.Invoke(None, System.Array[System.Object]([folder, text, origin]))
+    reply = method.Invoke(None, System.Array[System.Object]([folder, text, origin, bool(getattr(settings, "downsample_pictures", False))]))
     files = [str(line)[5:] for line in reply if str(line).startswith("file:")]
     for line in reply:
         if str(line).startswith("Picture"):

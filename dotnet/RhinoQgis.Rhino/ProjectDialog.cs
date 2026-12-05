@@ -57,7 +57,7 @@ namespace RhinoQgis
 
         private static double Num(TextBox box) => double.TryParse((box.Text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : double.NaN;
 
-        public ProjectCrsDialog(RhinoDoc doc)
+        public ProjectCrsDialog(RhinoDoc doc, string? suggestedCrs = null, double[]? suggestedOrigin = null, string? suggestedNote = null)
         {
             _doc = doc;
             Title = "Coordinate system of this document";
@@ -67,6 +67,18 @@ namespace RhinoQgis
             _east.Text = now.Origin[0].ToString("R", CultureInfo.InvariantCulture);
             _north.Text = now.Origin[1].ToString("R", CultureInfo.InvariantCulture);
             _up.Text = now.Origin[2].ToString("R", CultureInfo.InvariantCulture);
+            var fromQgis = new Label { Wrap = WrapMode.Word, TextColor = Colors.Gray };
+            if (!now.IsSet && !string.IsNullOrEmpty(suggestedCrs))
+            {   // nothing is set yet: start from what QGIS suggests, and say so; it stays editable
+                _crs.Text = suggestedCrs!;
+                if (suggestedOrigin != null && suggestedOrigin.Length >= 3)
+                {
+                    _east.Text = suggestedOrigin[0].ToString("R", CultureInfo.InvariantCulture);
+                    _north.Text = suggestedOrigin[1].ToString("R", CultureInfo.InvariantCulture);
+                    _up.Text = suggestedOrigin[2].ToString("R", CultureInfo.InvariantCulture);
+                }
+                fromQgis.Text = "Filled in from QGIS: " + suggestedNote + ". Check it; you can change anything.";
+            }
             var suggestion = GisProject.FromAnchor(doc);
             var fromAnchor = new Button { Text = "From the Earth Anchor Point", Enabled = suggestion != null };
             fromAnchor.Click += (s, e) =>
@@ -85,6 +97,7 @@ namespace RhinoQgis
             var layout = new DynamicLayout { Spacing = new Size(8, 8) };
             layout.AddRow(new Label { Text = "Coordinate system of this document (the numbers Rhino's model uses)", Wrap = WrapMode.Word });
             layout.AddRow(_crs);
+            layout.AddRow(fromQgis);
             layout.AddRow(new Label { Text = "Where Rhino's 0,0,0 lies in that system (east, north, up)" });
             layout.AddRow(new TableLayout(new TableRow(_east, _north, _up)) { Spacing = new Size(6, 0) });
             layout.AddRow(new TableLayout(new TableRow(new TableCell(null, true), fromAnchor)) { Spacing = new Size(6, 0) });

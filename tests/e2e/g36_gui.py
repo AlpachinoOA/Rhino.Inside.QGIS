@@ -166,9 +166,17 @@ def the_windows_that_ask_for_a_coordinate_system_open_with_the_picker():
     clear_rhino()
     project_api().GetMethod("Set").Invoke(None, Array[Object]([doc(), "EPSG:32635", Array[Double]([500000.0, 4500000.0, 0.0]), False]))
     dialog_type = ctx["gis"].GetType("RhinoQgis.ProjectCrsDialog")
-    dialog = Activator.CreateInstance(dialog_type, Array[Object]([doc()]))
+    dialog = Activator.CreateInstance(dialog_type, Array[Object]([doc(), None, None, None]))
     expect(str(dialog.Crs) == "EPSG:32635", f"the window shows '{dialog.Crs}'")
     expect(abs(float(dialog.Origin[0]) - 500000.0) < 1e-9, f"the window shows origin {list(dialog.Origin)}")
+    # nothing set yet: the window starts from what QGIS suggests, and a document that has a system keeps its own
+    kept = Activator.CreateInstance(dialog_type, Array[Object]([doc(), "EPSG:32619", Array[Double]([1.0, 2.0, 0.0]), "test"]))
+    expect(str(kept.Crs) == "EPSG:32635", "a suggestion replaced the document's own system")
+    doc().Strings.Delete("RhinoQgis.Gis.ModelCrs")
+    doc().Strings.Delete("RhinoQgis.Gis.Origin")
+    suggested = Activator.CreateInstance(dialog_type, Array[Object]([doc(), "EPSG:32619", Array[Double]([326000.0, 4690000.0, 0.0]), "test"]))
+    expect(str(suggested.Crs) == "EPSG:32619" and abs(float(suggested.Origin[1]) - 4690000.0) < 1e-9,
+           f"the window shows {suggested.Crs} {list(suggested.Origin)}")
 
 
 def rhino_on_its_own_has_its_own_smaller_panel():

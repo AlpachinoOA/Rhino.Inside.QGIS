@@ -78,6 +78,10 @@ namespace RhinoQgis
         private bool _alone, _modeKnown;                 // Rhino not started from QGIS: fewer tabs, only what works
         private int[] _tabPages = { 0, 1, 2, 3, 4 };   // which page each tab shows
         private Control _positionGroup = null!;
+        // what QGIS suggests for a document that has no coordinate system yet (its project system, or the UTM zone under its map)
+        private string _hintCrs = "", _hintNote = "";
+        private double[] _hintOrigin = new double[3];
+        private FlatBtn _useQgis = null!;
 
         public RqPanel(uint documentSerialNumber)
         {
@@ -171,6 +175,7 @@ namespace RhinoQgis
                 Skin.Header("Coordinate system of this document"),
                 Skin.Note("Map files, CAD files and Grasshopper use it. Set it once; QGIS links start from it."),
                 Card(_projectNote),
+                _useQgis = Button("Use what QGIS suggests", UseQgisSuggestion),
                 Skin.Side(Button("Change…", ChangeProject), Button("Reproject layers…", ReprojectLayers)),
                 _positionGroup = Group(
                     Skin.Header("Position the model on the map"),
@@ -213,6 +218,7 @@ namespace RhinoQgis
             _nav.SetTabs(alone ? new[] { "Files", "Map" } : new[] { "Link", "Map", "Objects", "Layers", "Problems" });
             _tabPages = alone ? new[] { AloneTab, PlaceTab } : new[] { 0, 1, 2, 3, 4 };
             _positionGroup.Visible = !alone;
+            if (!alone) FetchHint();
             ShowPage(0);
         }
 
@@ -224,9 +230,40 @@ namespace RhinoQgis
             var p = GisProject.Get(doc);
             _epsg.Text = p.IsSet ? $"Coordinates: {p.Crs} (click to change)" : "Coordinates: not set (click to set)";
             _epsg.TextColor = p.IsSet ? Skin.Good : Skin.Muted;
-            _projectNote.Text = !p.IsSet ? "Not set yet. Choose it now, or when a map file or CAD file comes in."
+            _useQgis.Visible = !p.IsSet && _hintCrs.Length > 0;
+            if (!p.IsSet && _hintCrs.Length > 0) _epsg.Text = $"Coordinates: not set, QGIS suggests {_hintCrs} (click)";
+            _projectNote.Text = !p.IsSet ? (_hintCrs.Length > 0
+                    ? $"Not set yet. Recommended from QGIS: {_hintCrs}, {_hintNote}. Press the button to use it, or Change… to pick another."
+                    : "Not set yet. Choose it now, or when a map file or CAD file comes in.")
                 : $"{p.Crs}. Rhino's 0,0,0 is at {p.Origin[0]:0.###}, {p.Origin[1]:0.###}, {p.Origin[2]:0.###}."
                   + (p.HasAnchor ? $" Earth Anchor Point: latitude {p.Latitude:0.######}, longitude {p.Longitude:0.######}." : " The Earth Anchor Point is not set.");
+        }
+
+        /// <summary>Asks QGIS what to suggest while the document has no system (only then, and only while linked or running from QGIS).</summary>
+        private void FetchHint()
+        {
+            var doc = Rhino.RhinoDoc.ActiveDoc;
+            _hintCrs = "";
+            if (doc == null || GisProject.Get(doc).IsSet || !Bridge.Connected) return;
+            var reply = Bridge.Call("quick_options");
+            if (!reply.Ok || !reply.Data.TryGetProperty("options", out var options) || Reply.TextOf(options, "crs").Length == 0) return;
+            _hintCrs = Reply.TextOf(options, "crs");
+            _hintOrigin = options.GetProperty("origin").EnumerateArray().Select(v => v.GetDouble()).ToArray();
+            _hintNote = Reply.TextOf(options, "crsNote") + "; Rhino's 0,0,0: " + Reply.TextOf(options, "originNote");
+        }
+
+        private void UseQgisSuggestion()
+        {
+            var doc = Rhino.RhinoDoc.ActiveDoc;
+            try
+            {
+                FetchHint();
+                if (_hintCrs.Length == 0) { Actions.Tell("QGIS has no suggestion yet. Use Change… to choose one."); return; }
+                Rhino.RhinoApp.WriteLine(GisProject.Set(doc, _hintCrs, _hintOrigin, true));
+                _hintCrs = "";
+                RefreshProject();
+            }
+            catch (RhinoQgis.Gis.GisException error) { Actions.Tell(error.Message); }
         }
 
         private void ChangeProject()
@@ -234,7 +271,14 @@ namespace RhinoQgis
             var doc = Rhino.RhinoDoc.ActiveDoc;
             try
             {
-                var dialog = new ProjectCrsDialog(doc);
+                ProjectCrsDialog dialog;
+                var known = GisProject.Get(doc);
+                var hint = !known.IsSet && Bridge.Connected ? Bridge.Call("quick_options") : Reply.Failed("");
+                if (hint.Ok && hint.Data.TryGetProperty("options", out var options) && Reply.TextOf(options, "crs").Length > 0)
+                    dialog = new ProjectCrsDialog(doc, Reply.TextOf(options, "crs"),
+                        options.GetProperty("origin").EnumerateArray().Select(v => v.GetDouble()).ToArray(),
+                        Reply.TextOf(options, "crsNote") + "; Rhino's 0,0,0: " + Reply.TextOf(options, "originNote"));
+                else dialog = new ProjectCrsDialog(doc);
                 if (!dialog.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)) return;
                 Rhino.RhinoApp.WriteLine(GisProject.Set(doc, dialog.Crs, dialog.Origin, dialog.WriteAnchor));
                 RefreshProject();
@@ -443,6 +487,7 @@ namespace RhinoQgis
             ResizePage();
             if (!Bridge.Connected) return;
             if (page == PlaceTab && !_anchorFilled) FillAnchor();
+            if (page == PlaceTab) { FetchHint(); RefreshProject(); }
             if (page == KeysTab && Linked()) RefreshAttributes();
             if (page == LayersTab && Linked()) RefreshLayers();
             if (page == ObjectTab) _selectionDirty = true;

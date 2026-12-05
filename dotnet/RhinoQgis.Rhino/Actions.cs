@@ -120,8 +120,11 @@ namespace RhinoQgis
         {
             using var dialog = new OpenFileDialog { Title = "Open a link GeoPackage" };
             dialog.Filters.Add(new FileFilter("GeoPackage", ".gpkg"));
-            if (dialog.ShowDialog(Rhino.UI.RhinoEtoApp.MainWindow) == DialogResult.Ok)
-                Run("open_link", new { path = dialog.FileName });
+            if (dialog.ShowDialog(Rhino.UI.RhinoEtoApp.MainWindow) != DialogResult.Ok) return;
+            var reply = Bridge.Call("open_link", new { path = dialog.FileName });
+            var offer = reply.Text("offer");
+            if (offer.Length > 0) { if (Ask(offer)) Run(reply.Text("offer_command")); }   // switch the units, or bring QGIS's features into this model
+            else if (!reply.Ok) Tell(reply.Error);
         }
 
         public static string? AskSavePath(string title, string name, string extension, string label)

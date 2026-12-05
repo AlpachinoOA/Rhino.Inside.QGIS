@@ -169,9 +169,10 @@ namespace RhinoQgis
                 Points("Its map coordinates (east, north)", _map2));
             _secondGroup.Visible = false;
             var earth = Button("Use the Earth Anchor Point", ReadEarthAnchor);
+            var sameNumbers = Button("Use the map's numbers in Rhino", () => Guard(UseMapNumbers));
             var apply = new FlatBtn("Preview and place…", true);
             apply.Click += (s, e) => Guard(PlaceModel);
-            Needs(earth, apply);
+            Needs(earth, apply, sameNumbers);
             return PageOf(
                 Skin.Header("Coordinate system of this document"),
                 Skin.Note("Map files, CAD files and Grasshopper use it. Set it once; QGIS links start from it."),
@@ -179,6 +180,9 @@ namespace RhinoQgis
                 _useQgis = Button("Use what QGIS suggests", UseQgisSuggestion),
                 Skin.Side(Button("Change…", ChangeProject), Button("Reproject layers…", ReprojectLayers)),
                 _positionGroup = Group(
+                    Skin.Header("Read the same numbers as QGIS"),
+                    Skin.Note("Makes Rhino's x, y the east, north you see in QGIS. Linked objects keep their place on the map: Rhino shows you a preview first."),
+                    sameNumbers,
                     Skin.Header("Position the model on the map"),
                     Skin.Note("Pick a point in Rhino whose map coordinates you know, for example a surveyed corner, and type those coordinates. " +
                               "The model may be drawn anywhere."),
@@ -287,6 +291,22 @@ namespace RhinoQgis
             catch (RhinoQgis.Gis.GisException error) { Actions.Tell(error.Message); }
         }
 
+        /// <summary>The chosen Rhino layers that an open link syncs with QGIS (empty when there is no link).</summary>
+        private static List<string> LinkedAmong(Rhino.RhinoDoc doc, IEnumerable<int> chosen)
+        {
+            var found = new List<string>();
+            var reply = Bridge.Call("layers");
+            if (!reply.Ok || !reply.Data.TryGetProperty("crs", out _)) return found;
+            var everything = reply.Flag("allLayers");
+            var linked = reply.Data.GetProperty("layers").EnumerateArray().Select(r => Reply.TextOf(r, "rhinoPath")).ToList();
+            foreach (var index in chosen)
+            {
+                var path = doc.Layers[index].FullPath;
+                if (everything || linked.Any(l => l == path || path.StartsWith(l + "::") || l.StartsWith("(compact"))) found.Add(path);
+            }
+            return found;
+        }
+
         private void ReprojectLayers()
         {
             var doc = Rhino.RhinoDoc.ActiveDoc;
@@ -296,6 +316,10 @@ namespace RhinoQgis
                 if (!project.IsSet) { Actions.Tell("Set the coordinate system of this document first (Change…)."); return; }
                 var dialog = new LayersDialog(doc, project);
                 if (!dialog.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)) return;
+                if (LinkedAmong(doc, dialog.Chosen) is { Count: > 0 } linked && !Actions.Ask(
+                        "These layers are linked to QGIS: " + string.Join(", ", linked) + ".\n\nMoving them here moves their copies in QGIS too, so they lose the coordinates they have there. " +
+                        "Objects that came from QGIS are already placed by the link's zero point; this command is for objects that came from somewhere else (a CAD file, a model made in other numbers).\n\nMove them anyway?", defaultNo: true))
+                    return;
                 var objects = Reprojection.OnLayers(doc, dialog.Chosen);
                 var message = Reprojection.Move(doc, objects, dialog.Result, new Frame { Crs = project.Crs, Origin = project.Origin });
                 Rhino.RhinoApp.WriteLine(message);
@@ -391,6 +415,8 @@ namespace RhinoQgis
                 case "pull": Actions.Transfer("pull"); break;
                 case "use_file": Actions.Run("use_this_file"); break;
                 case "place_model": ShowPage(PlaceTab); break;
+                case "match_units": Actions.Run("match_units"); break;
+                case "adopt_qgis": Actions.Run("adopt_qgis"); break;
             }
         }
 
@@ -638,6 +664,16 @@ namespace RhinoQgis
             for (var i = 0; i < 3; i++) { Put(_model[i], model[i]); Put(_map[i], map[i]); }
             _twoPoints.Index = 0;
             Put(_rotation, reply.Data.GetProperty("rotation").GetDouble());
+        }
+
+        /// <summary>Rhino's 0,0,0 becomes the map's 0,0,0, so that the numbers are the same in both programs; the objects stay where they are on the map.</summary>
+        private void UseMapNumbers()
+        {
+            foreach (var box in _model.Concat(_map)) box.Text = "0";
+            _twoPoints.SetSilently(0);
+            _rotation.Text = "0";
+            _keep.SetSilently(1);
+            PlaceModel();
         }
 
         private void PlaceModel()

@@ -88,7 +88,20 @@ class Bridge:
         return self._outcome(self._controller.quick_link(**request))
 
     def _cmd_open_link(self, path):
-        return self._outcome(self._controller.open_link(path))
+        reply = self._outcome(self._controller.open_link(path))
+        offer = self._controller.link_offer()
+        if offer:   # a decision the person should make: switch units, or bring QGIS's features into this model
+            reply["offer"], reply["offer_command"] = offer
+        return reply
+
+    def _cmd_match_units(self):
+        return self._outcome(self._controller.match_units_and_open())
+
+    def _cmd_adopt_qgis(self):
+        return self._outcome(self._controller.start_over_from_qgis())
+
+    def _cmd_end_link(self):
+        return self._outcome(self._controller.end_link())
 
     def _cmd_close_link(self):
         self._controller.close_link()
@@ -193,7 +206,7 @@ class Bridge:
                 "crs": settings.crs, "verticalCrs": settings.vertical_crs, "origin": list(settings.origin),
                 "rotation": settings.rotation, "units": settings.rhino_units, "display": settings.proxy_mode,
                 "quality": settings.quality, "autoSave": settings.auto_commit, "downsamplePictures": settings.downsample_pictures,
-                "curveAccuracy": settings.curve_accuracy_mm, "curves": settings.curves}
+                "curveAccuracy": settings.curve_accuracy_mm, "curves": settings.curves, "allLayers": settings.all_layers}
 
     # -- link settings and the layers it covers ------------------------------------
     def _cmd_use_this_file(self):

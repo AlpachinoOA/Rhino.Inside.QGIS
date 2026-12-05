@@ -139,6 +139,21 @@ namespace RhinoQgis
                 _crs.TextChanged += (s, e) => Summarise();
                 foreach (var box in _origin) box.TextChanged += (s, e) => Summarise();
                 layout.AddRow(summary);
+                // the choice people ask for most is shown, not hidden: read the same numbers in both programs, or keep Rhino's numbers small
+                var numbers = new Seg("Same as the map", "Small, near the site");
+                var nearSite = _origin.Select(b => b.Text).ToArray();
+                var settingNumbers = false;
+                void ShowNumbers() { settingNumbers = true; numbers.SetSilently(_origin.All(b => double.TryParse(b.Text.Trim().Replace(',', '.'), NumberStyles.Float, Inv, out var v) && v == 0) ? 0 : 1); settingNumbers = false; }
+                ShowNumbers();
+                numbers.Changed += (s, e) =>
+                {
+                    if (settingNumbers) return;
+                    if (numbers.Index == 0) { nearSite = _origin.Select(b => b.Text).ToArray(); foreach (var box in _origin) box.Text = "0"; }
+                    else for (var i = 0; i < 3; i++) _origin[i].Text = nearSite[i];
+                };
+                foreach (var box in _origin) box.TextChanged += (s, e) => ShowNumbers();
+                layout.AddRow(Skin.Field("Rhino's numbers", numbers,
+                    "Same as the map: Rhino's x, y are the east, north you read in QGIS (they can be large, where Rhino draws less precisely). Small: measured from a point near your site."));
                 layout.AddRow(Skin.Side(change));
                 layout.AddRow(adjust);
             }

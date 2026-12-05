@@ -123,6 +123,22 @@ class ActiveLink:
             return current
         return ""
 
+    def model_match(self):
+        """(objects the link remembers, how many of those are in the Rhino model now), looking at up to 400."""
+        ids = [i for found in self.state.object_ids.values() for i in found]
+        count = getattr(self.rhino, "count_present", None)
+        return (len(ids), count(ids)) if ids and count else (len(ids), len(ids))
+
+    def start_over_from_qgis(self):
+        """Forgets what this link knew about Rhino's objects, so that the QGIS features count as new for this model.
+        Nothing is deleted anywhere; the next preview shows what would be made."""
+        self.state.baselines.clear()
+        self.state.object_ids.clear()
+        self.state.feature_ids.clear()
+        self.state.written.clear()
+        linkstore.save_state(self.path, self.state)
+        self.remember_rhino_file()
+
     def remember_rhino_file(self):
         current = self.rhino_file()
         if current and self.settings is not None and current != self.settings.rhino_file:

@@ -12,6 +12,8 @@ FIXES = {
     "E_LIVE": LIVE_BACK,
     "W_NOT_RUNNING": [("Start Rhino", "start_rhino")],
     "W_SAVED_AS": [("Use this Rhino file for the link", "use_file")],
+    "E_LINK_UNITS": [("Switch the model to the link's units and open", "match_units")],
+    "W_MODEL_MISMATCH": [("Bring the QGIS features into this model", "adopt_qgis")],
     "W_FAR_FROM_ORIGIN": [("Place the model on the map…", "place_model")],
 }
 # a note that only informs, or a warning that needs nothing from you, can be dismissed

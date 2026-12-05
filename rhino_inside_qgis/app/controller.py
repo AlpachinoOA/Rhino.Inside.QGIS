@@ -261,11 +261,91 @@ class Controller:
         return True
 
     def open_link(self, path) -> bool:
+        self._offer = None
+        self._pending_open = path
+
         def run():
             with self._busy("Opening the link"):
                 self._adopt_link(self._links.open(path))
 
-        return self._link_action("Open link", run)
+        done = self._link_action("Open link", run)
+        if not done and self._state.issues and self._state.issues[-1].code == "E_LINK_UNITS":
+            units = self._units_of(path)
+            self._offer = (f"{self._state.issues[-1].message}\n\nSwitch the model to {units} and open the link? "
+                           "The objects keep their real size (they are scaled).", "match_units")
+        return done
+
+    def link_offer(self):
+        """(question, command) a window can put to the user after an open that needs a decision; once."""
+        offer, self._offer = getattr(self, "_offer", None), None
+        return offer
+
+    @staticmethod
+    def _units_of(path):
+        from ..core import linkstore
+
+        try:
+            return linkstore.load(path)[0].rhino_units
+        except Exception:
+            return "the link's units"
+
+    def match_units_and_open(self) -> bool:
+        path = getattr(self, "_pending_open", "")
+        if not path or not hasattr(self._links, "match_units"):
+            return False
+
+        def run():
+            self._links.match_units(self._units_of(path))
+
+        if not self._link_action("Switch the units", run):
+            return False
+        self.clear_issues()
+        return self.open_link(path)
+
+    def start_over_from_qgis(self) -> bool:
+        def run():
+            self._need_link()
+            self._link.start_over_from_qgis()
+            if self._live is not None:
+                self._live.request_rescan()
+            self.clear_issues()
+            self._set(link_summary="The QGIS features now count as new for this model. Preview to see what will be made.")
+
+        return self._link_action("Bring the QGIS features into this model", run)
+
+    def _check_model(self):
+        """A link opened in a model that has none of its objects would delete everything in QGIS: say so, and offer the way out."""
+        try:
+            known, present = self._link.model_match()
+        except Exception:
+            log.debug("Could not compare the link with the model", exc_info=True)
+            return
+        if known and present == 0:
+            text = (f"This link remembers {known} objects, and none of them is in this Rhino model "
+                    "(it was made with another model, or they were deleted).")
+            self.report(Issue(Severity.WARNING, "W_MODEL_MISMATCH", text,
+                              "Syncing as it is would delete the QGIS features. Bring the QGIS features into this model instead, or open the right model."))
+            self._offer = (text + "\n\nSyncing as it is would delete the features in QGIS. Bring the QGIS features into this model instead? "
+                           "Nothing is deleted; you see a preview first.", "adopt_qgis")
+            self._set(link_summary="None of the link's objects is in this Rhino model. See Problems.")
+
+    def end_link(self) -> bool:
+        """Saves the linked layers, closes the link and lets go of Rhino's side of it."""
+        if self._link is None:
+            return False
+        problems = []
+        try:
+            if hasattr(self._link.qgis, "commit"):
+                problems = self._link.qgis.commit()
+        except Exception as error:
+            problems = [str(error)]
+        if problems:
+            self.report(Issue(Severity.ERROR, "E_SAVE", "The link was not closed: " + "; ".join(problems)[:300],
+                              "Fix the layers that cannot be saved, or stop editing them, then close the link again."))
+            return False
+        self.close_link()
+        self._set(link_summary="The link is closed and saved.")
+        return True
 
     def close_link(self) -> None:
         if self._live is not None:
@@ -274,6 +354,12 @@ class Controller:
         if self._link is not None:
             self._link.close()
             self._link = None
+            restore = getattr(self._links, "restore_coordinates", None)
+            if restore is not None:
+                try:
+                    restore()
+                except Exception:
+                    log.debug("Could not restore the coordinate display", exc_info=True)
         self._set(link=LinkStatus.NONE, link_name="", link_summary="", conflicts=())
 
     def _adopt_link(self, link):
@@ -285,6 +371,12 @@ class Controller:
                 publish(link)
             except Exception:  # a convenience for the document; never a reason to refuse a link
                 log.exception("Could not copy the link's coordinate system to the Rhino document")
+        show = getattr(self._links, "show_coordinates", None)
+        if show is not None:
+            try:
+                show(link.settings)
+            except Exception:  # a convenience for reading numbers; never a reason to refuse a link
+                log.debug("Could not show the link's coordinates in QGIS", exc_info=True)
         if hasattr(link, "sync_scope"):
             self._live = LiveEngine(link, self._on_live)
             self._live.sync_selection = self._state.selection_sync
@@ -301,6 +393,7 @@ class Controller:
                               "Unsaved QGIS edits of that session are gone and Rhino may be ahead. Preview "
                               "before syncing."))
         self._check_saved_as()
+        self._check_model()
 
     def _link_action(self, name, action) -> bool:
         if not self._state.is_running:

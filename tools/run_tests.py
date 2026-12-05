@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # one of each kind of thing: links, exact positions, the close of a window, compact mode, keys, heights, arcs, updates
 # the window-close test opens Rhino's panel and hangs when other Rhinos start beside it: it runs alone, last
 ALONE = {"g14"}
-QUICK = ["g1", "g3", "g14", "g26", "g29", "g30", "g31", "g32", "g33", "g34", "g35", "g36"]
+QUICK = ["g1", "g3", "g14", "g26", "g29", "g30", "g31", "g32", "g33", "g34", "g35", "g36", "g37"]
 EVERYTHING = ([f"g{n}" for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36)]
               + ["m3", "m4", "m5", "m6", "m7", "m8", "m9"])
 

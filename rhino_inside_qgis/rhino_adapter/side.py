@@ -218,6 +218,18 @@ class RhinoSide(DocumentEvents):
             raise RuntimeError(f"Rhino units are {unit_name(current)} but the link uses {expected}.")
         return current
 
+    def count_present(self, ids, limit=400):
+        """How many of the object ids (up to ``limit`` of them) are in the document."""
+        from System import Guid
+
+        found = 0
+        objects = active_document().Objects
+        for text in list(ids)[:limit]:
+            ok, identity = Guid.TryParse(text)
+            if ok and objects.FindId(identity) is not None:
+                found += 1
+        return found
+
     def take_issues(self):
         issues, self._issues = self._issues, []
         return issues

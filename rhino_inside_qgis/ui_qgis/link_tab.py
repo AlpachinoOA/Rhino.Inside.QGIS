@@ -179,8 +179,13 @@ class LinkTab(QWidget):
 
     def open_link(self):
         path, _ = QFileDialog.getOpenFileName(self, tr("Open link GeoPackage"), "", "GeoPackage (*.gpkg)")
-        if path:
-            self._controller.open_link(path)
+        if not path:
+            return
+        self._controller.open_link(path)
+        offer = self._controller.link_offer()
+        if offer and QMessageBox.question(self, tr("Open link"), offer[0]) == QMessageBox.Yes:
+            run = {"match_units": self._controller.match_units_and_open, "adopt_qgis": self._controller.start_over_from_qgis}[offer[1]]
+            run()
 
     def push(self):
         self._transfer(self._controller.push)

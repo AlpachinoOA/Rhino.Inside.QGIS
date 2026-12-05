@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import QAction, QFileDialog, QInputDialog
 from . import logs
 from .app import updater
 from .app.controller import Controller
+from .app.state import LinkStatus
 from .core import versions
 from .core.model import Issue, Severity
 from .host import exit_guard
@@ -64,7 +65,7 @@ class RhinoInsidePlugin:
         panel.setText(tr("Rhino.Inside panel"))
         self._toolbar.addAction(panel)
         self.iface.addPluginToMenu(MENU, panel)
-        start = self._action(tr("Start Rhino"), self.dock.start_button.click)
+        start = self._action(tr("Start Rhino"), self._start_or_close)
         grasshopper = self._action(tr("Grasshopper"), self.controller.open_grasshopper)
         self.grasshopper_menu = GrasshopperMenu(self.controller, settings, self.controller.open_grasshopper)
         self._toolbar.addWidget(self.grasshopper_menu)
@@ -73,7 +74,12 @@ class RhinoInsidePlugin:
             if state.is_running:
                 self._connect_bridge()  # Grasshopper components and the Rhino panel use it
                 self._report_untested_versions(state)
-            start.setEnabled(state.can_start)
+            linked = state.link != LinkStatus.NONE
+            # once a link exists the button closes it: the linked layers are saved, the link is closed and Rhino's side is let go
+            start.setText(tr("Close link") if linked else tr("Start Rhino"))
+            start.setToolTip(tr("Save the linked layers and close the link (Rhino stays open)") if linked
+                             else tr("Start Rhino inside QGIS"))
+            start.setEnabled(True if linked else state.can_start)
             grasshopper.setEnabled(state.is_running)
 
         self._unsubscribe = self.controller.subscribe(update)
@@ -98,6 +104,16 @@ class RhinoInsidePlugin:
                 self.panel_host.connect()
             except Exception:
                 logging.getLogger(__name__).exception("Could not publish the bridge")
+
+    def _start_or_close(self):
+        if self.controller.state.link != LinkStatus.NONE:
+            if self.controller.end_link():
+                self.iface.messageBar().pushSuccess(MENU, tr("The link is saved and closed."))
+            else:
+                issues = self.controller.state.issues
+                self.iface.messageBar().pushWarning(MENU, issues[-1].message if issues else tr("The link could not be closed."))
+        else:
+            self.dock.start_button.click()
 
     def _tick(self):
         if self.controller is not None:

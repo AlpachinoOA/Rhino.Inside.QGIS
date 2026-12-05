@@ -161,13 +161,76 @@ class LinkFactory:
         found = earth_anchor()
         return anchor_values(link.settings, found) if found else None
 
+    _display_before = None
+
+    def show_coordinates(self, settings):
+        """QGIS's status bar shows the link's coordinate system (not the map's, often degrees), so that the numbers read there are
+        the numbers in Rhino. What it showed before is put back when the link closes."""
+        from qgis.core import Qgis, QgsProject
+
+        from .qgis_adapter import crs as vcrs
+
+        display = QgsProject.instance().displaySettings()
+        link_crs = vcrs.horizontal(vcrs.from_text(settings.crs))
+        if not link_crs.isValid():
+            return
+        if self._display_before is None:
+            self._display_before = (display.coordinateType(), display.coordinateCustomCrs())
+        display.setCoordinateType(Qgis.CoordinateDisplayType.CustomCrs)
+        display.setCoordinateCustomCrs(link_crs)
+
+    def restore_coordinates(self):
+        if self._display_before is None:
+            return
+        from qgis.core import QgsProject
+
+        kind, crs = self._display_before
+        self._display_before = None
+        display = QgsProject.instance().displaySettings()
+        display.setCoordinateType(kind)
+        display.setCoordinateCustomCrs(crs)
+
+    @staticmethod
+    def _look_at_file(path):
+        import os
+
+        if not path or not os.path.isfile(path):
+            raise HostError("E_LINK_OPEN", f"The file was not found: {path}", "Check the name and the folder (a drive or a network share may be missing).")
+        try:
+            with open(path, "rb") as handle:
+                head = handle.read(16)
+        except OSError as error:
+            raise HostError("E_LINK_OPEN", f"The file cannot be read: {error}", "Close the program that holds it, or copy it to a folder you can use.")
+        if head != b"SQLite format 3\x00":
+            raise HostError("E_LINK_OPEN", "This is not a GeoPackage: the file is empty or another kind of file.", "Choose a .gpkg link file made by Rhino.Inside.")
+
+    def match_units(self, units_name):
+        """Switches the model to the units a link needs; the objects keep their real size."""
+        import Rhino
+
+        from .rhino_adapter.side import active_document
+
+        unit = getattr(Rhino.UnitSystem, units_name, None)
+        if unit is None:
+            raise HostError("E_LINK_UNITS", f"Rhino has no unit called {units_name}.")
+        document = active_document()
+        document.AdjustModelUnitSystem(unit, True)      # no result is given: look at the units afterwards
+        if str(document.ModelUnitSystem) != units_name:
+            raise HostError("E_LINK_UNITS", f"Rhino could not change the model to {units_name}.")
+
     def open(self, path):
         from .qgis_adapter.quiet import quiet_map
         from .qgis_adapter.side import QgisSide
         from .rhino_adapter.side import RhinoSide
 
+        self._look_at_file(path)
         try:
             settings, layers, state = linkstore.load(path)
+            from .rhino_adapter.side import active_document, unit_name
+
+            if unit_name(active_document()) != settings.rhino_units:
+                raise HostError("E_LINK_UNITS", f"This link was made with Rhino in {settings.rhino_units}, and this model is in "
+                                f"{unit_name(active_document())}.", f"Switch the model to {settings.rhino_units} (its objects keep their size).")
             holder = {}
 
             def current_state():
@@ -179,6 +242,8 @@ class LinkFactory:
                 qgis = QgisSide(path, settings, layers, current_state, report=self.reporter)
         except (linkstore.LinkStoreError, ValueError, RuntimeError) as error:
             raise HostError("E_LINK_OPEN", str(error))
+        except OSError as error:
+            raise HostError("E_LINK_OPEN", f"The link file cannot be used: {error}", "Is it open in another program, or on a read-only drive?")
         state.written = {u: (b, tuple(state.object_ids.get(u, ())), state.feature_ids.get(u))
                          for u, b in state.baselines.items()}
         link = ActiveLink(path, settings, layers, state, qgis, rhino)

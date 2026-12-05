@@ -217,7 +217,7 @@ def load(path: str):
         try:
             version, text = db.execute("select schema_version, settings from rq_link").fetchone()
         except (sqlite3.Error, TypeError):
-            raise LinkStoreError("This file does not contain a Rhino.Inside link.")
+            raise LinkStoreError("This GeoPackage is not a link: it has no Rhino.Inside link settings. If it holds map data, bring it in with 'Import map file' or make a New link with it.")
         if version != SCHEMA_VERSION:
             raise LinkStoreError(f"Link schema {version} is not supported by this plugin version.")
         try:

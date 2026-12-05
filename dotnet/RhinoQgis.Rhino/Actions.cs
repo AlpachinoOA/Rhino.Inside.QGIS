@@ -41,14 +41,16 @@ namespace RhinoQgis
             var state = Bridge.Call("state");
             if (!state.Ok) { Tell(state.Error); return; }
             var live = Reply.TextOf(state.Data.GetProperty("state"), "status") == "live";
+            var agreed = false;
             if (!live)
             {
                 var preview = Bridge.Call("preview");
                 if (!preview.Ok) { Tell(preview.Error); return; }
                 if (!preview.Flag("empty") && !Ask(preview.Text("summary") +
                         "\n\nThese changes are applied first, then changes sync automatically. Continue?")) return;
+                agreed = !preview.Flag("empty");   // the first comparison applies what was shown instead of pausing again
             }
-            Run("live", new { on = !live });
+            Run("live", new { on = !live, confirmed = agreed });
         }
 
         /// <summary>Any map file: a shapefile joins the open QGIS link (its features become a linked layer);

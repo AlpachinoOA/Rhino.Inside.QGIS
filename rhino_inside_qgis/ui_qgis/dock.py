@@ -50,7 +50,9 @@ class RhinoDock(QDockWidget):
         tabs.addTab(self.attributes_tab, tr("Keys"))
         self.layers_tab = LayersTab(controller)
         tabs.addTab(self.layers_tab, tr("Layers"))
-        self.issues_tab = IssuesTab(controller, actions.export_diagnostics, actions.show_in)
+        self.issues_tab = IssuesTab(controller, actions.export_diagnostics, actions.show_in, {
+            "go_live": self.link_tab.toggle_live, "preview": controller.preview, "push": self.link_tab.push,
+            "pull": self.link_tab.pull, "use_file": controller.use_this_rhino_file, "start_rhino": controller.start_rhino})
         tabs.addTab(self.issues_tab, tr("Problems"))
         self.settings_tab = SettingsTab(controller, settings, actions.log_file, actions)
         tabs.addTab(self.settings_tab, tr("Settings"))

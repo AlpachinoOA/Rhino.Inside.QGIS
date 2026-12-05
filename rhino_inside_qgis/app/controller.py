@@ -616,14 +616,17 @@ class Controller:
     def live(self):
         return self._live
 
-    def set_live(self, on: bool, direction: str = "") -> bool:
+    def set_live(self, on: bool, direction: str = "", confirmed: bool = False) -> bool:
         """The interfaces show a preview and ask before switching on."""
 
         def run():
             self._need_link()
             if on:
                 chosen = direction or self._state.live_direction
-                self._live.start(chosen)
+                if confirmed:   # the user saw the preview and agreed: the first comparison applies it
+                    self._live.start(chosen, True)
+                else:
+                    self._live.start(chosen)
                 self._set(link=LinkStatus.LIVE, live_direction=chosen, link_summary="Live.")
             else:
                 self._live.pause()
@@ -747,7 +750,8 @@ class Controller:
                 self._set(link_summary=describe_result("Live", payload))
         elif kind == "paused":
             self._set(link=LinkStatus.PAUSED, link_summary="Paused. " + payload)
-            self.report(Issue(Severity.WARNING, "W_LIVE_PAUSED", payload))
+            self.report(Issue(Severity.WARNING, "W_LIVE_PAUSED", payload,
+                              "Go live again and confirm the preview, or use Pull / Push to choose a direction yourself."))
         else:
             self._set(link=LinkStatus.ERROR, link_summary="Live link stopped: " + payload)
             self.report(Issue(Severity.ERROR, "E_LIVE", payload, "Fix the problem, then go live again."))

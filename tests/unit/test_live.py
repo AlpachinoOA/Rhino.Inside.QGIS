@@ -165,6 +165,26 @@ class LiveTests(LiveCase):
         self.assertFalse(self.engine.running)
         self.assertEqual(self.messages[-1][0], "paused")
 
+    def test_going_live_after_the_user_confirmed_the_preview_applies_it(self):
+        self.go_live(*"abcdefgh")
+        for uuid in "abc":
+            self.r.erase(uuid)
+        self.settle()
+        self.assertFalse(self.engine.running)
+        self.engine.start("both")   # without the user's yes the guard pauses again
+        self.settle()
+        self.assertFalse(self.engine.running)
+        self.assertEqual(len(self.q.objects), 8)
+        self.engine.start("both", confirmed=True)   # the user saw the preview and said yes
+        self.settle()
+        self.assertTrue(self.engine.running)
+        self.assertEqual(sorted(self.q.objects), list("defgh"))
+        for uuid in "de":   # and only that first comparison was confirmed
+            self.r.erase(uuid)
+        self.r.erase("f")
+        self.settle()
+        self.assertFalse(self.engine.running)
+
     def test_one_delete_in_a_small_link_is_normal(self):
         self.go_live("a", "b")
         self.r.erase("a")

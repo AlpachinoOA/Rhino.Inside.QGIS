@@ -360,6 +360,36 @@ namespace RhinoQgis
                 Skin.Field("Auto-save in QGIS", _autoSave, "Your own unsaved edits are never saved for you."));
         }
 
+        private readonly StackLayout _fixes = new StackLayout { Orientation = Orientation.Vertical, Spacing = 4, HorizontalContentAlignment = HorizontalAlignment.Stretch, Visible = false };
+
+        /// <summary>Buttons that mend the selected problem (the same list the QGIS dock offers, from app/suggestions.py).</summary>
+        private void ShowFixes(JsonElement? issue)
+        {
+            _fixes.Items.Clear();
+            if (issue != null && issue.Value.TryGetProperty("fixes", out var list) && list.GetArrayLength() > 0)
+            {
+                _fixes.Items.Add(Skin.Header("Suggested"));
+                foreach (var fix in list.EnumerateArray())
+                {
+                    var key = Reply.TextOf(fix, "key");
+                    _fixes.Items.Add(Button(Reply.TextOf(fix, "label"), () => RunFix(key)));
+                }
+            }
+            _fixes.Visible = _fixes.Items.Count > 1;
+        }
+
+        private void RunFix(string key)
+        {
+            switch (key)
+            {
+                case "go_live": Actions.ToggleLive(); break;
+                case "preview": { var reply = Bridge.Call("preview"); Actions.Tell(reply.Ok ? reply.Text("summary") : reply.Error); break; }
+                case "push": Actions.Transfer("push"); break;
+                case "pull": Actions.Transfer("pull"); break;
+                case "use_file": Actions.Run("use_this_file"); break;
+            }
+        }
+
         private Control ReviewPage()
         {
             _issues.SelectionChanged += (s, e) =>
@@ -367,6 +397,7 @@ namespace RhinoQgis
                 var index = _issues.SelectedIndex;
                 _issueDetail.Text = index >= 0 && index < _issueRows.Count
                     ? $"{Reply.TextOf(_issueRows[index], "message")}\n{Reply.TextOf(_issueRows[index], "action")}" : "";
+                ShowFixes(index >= 0 && index < _issueRows.Count ? _issueRows[index] : (JsonElement?)null);
             };
             return PageOf(
                 Skin.Header("Conflicts"),
@@ -376,6 +407,7 @@ namespace RhinoQgis
                 Skin.Side(Button("Use QGIS", () => Resolve("qgis")), Button("Use Rhino", () => Resolve("rhino")),
                     Button("Keep both", () => Resolve("both"))),
                 Skin.Header("Issues"), _issues, Card(_issueDetail),
+                _fixes,
                 Skin.Side(Button("Clear", () => Actions.Run("clear_issues")),
                     Button("Export diagnostics…", Actions.ExportDiagnostics)));
         }

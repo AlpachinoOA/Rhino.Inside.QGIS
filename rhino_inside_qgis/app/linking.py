@@ -182,11 +182,11 @@ class ActiveLink:
     def pull(self, confirmed=False, progress=None):
         return self._sync((QGIS,), confirmed, progress=progress)
 
-    def sync_scope(self, targets, scope=None):
-        """One live step. Never confirms a mass deletion. With a ``scope`` the Rhino
+    def sync_scope(self, targets, scope=None, confirmed=False):
+        """One live step. Confirms a mass deletion only when the user did, in the preview that began the live link. With a ``scope`` the Rhino
         side may reuse what it read of objects Rhino has not reported as changed."""
         with self._trusting_events(scope is not None):
-            result = self._sync(targets, False, scope)
+            result = self._sync(targets, confirmed, scope)
         if result.held and (len(targets) < 2 or self.settings.layer_directions):
             result.issues.extend(self.drift_issues(result.held))
         return result

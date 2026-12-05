@@ -40,6 +40,7 @@ class LiveEngine:
         self._hints = set()  # identities known when the event arrived
         self._refs = {QGIS: set(), RHINO: set()}  # native objects to identify later
         self._full = False
+        self._confirm_full = False
         self._removals = False  # a batch with deletions is never split: the mass-delete guard sees it whole
         self._changed_at = None
         self._selection_source = None
@@ -59,8 +60,10 @@ class LiveEngine:
         return not self.pending and self._selection_source is None
 
     # -- control ---------------------------------------------------------------
-    def start(self, direction="both"):
-        """Begins with a full comparison. The caller shows a preview first."""
+    def start(self, direction="both", confirmed=False):
+        """Begins with a full comparison. The caller shows a preview first; ``confirmed`` means the user agreed to what it
+        showed, so that first comparison may apply it (a mass deletion included) instead of pausing again."""
+        self._confirm_full = bool(confirmed)
         if direction not in DIRECTIONS:
             raise ValueError(f"unknown direction '{direction}'")
         self.direction = direction
@@ -131,6 +134,9 @@ class LiveEngine:
 
     def _sync(self):
         full, hints, refs, removals = self._full, self._hints, self._refs, self._removals
+        confirm = bool(full and self._confirm_full)
+        if full:
+            self._confirm_full = False
         self._full, self._hints, self._refs = False, set(), {QGIS: set(), RHINO: set()}
         self._removals = False
 
@@ -149,6 +155,8 @@ class LiveEngine:
                     self.remaining = len(rest)
                 else:
                     self.remaining = 0
+            if confirm:
+                return self.link.sync_scope(DIRECTIONS[self.direction], scope, confirmed=True)
             return self.link.sync_scope(DIRECTIONS[self.direction], scope)
 
         def batched():

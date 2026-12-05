@@ -213,9 +213,11 @@ class LayersTab(QWidget):
 
 
 class IssuesTab(QWidget):
-    def __init__(self, controller, export_diagnostics, show_in):
-        """``show_in(side, uuid)`` selects and zooms in "qgis" or "rhino"."""
+    def __init__(self, controller, export_diagnostics, show_in, fixes=None):
+        """``show_in(side, uuid)`` selects and zooms in "qgis" or "rhino". ``fixes`` maps a suggestion key
+        (app/suggestions.py) to the function that does it."""
         super().__init__()
+        self._fixes = fixes or {}
         self._controller = controller
         self._export = export_diagnostics
         self._show_in = show_in
@@ -234,6 +236,32 @@ class IssuesTab(QWidget):
             self.buttons[name] = _button(name, text, slot)
             grid.addWidget(self.buttons[name], index // 3, index % 3)
         layout.addLayout(grid)
+        self.suggest_box = QGroupBox(tr("Suggested"))
+        self.suggest_row = QHBoxLayout(self.suggest_box)
+        self.suggest_box.setVisible(False)
+        layout.addWidget(self.suggest_box)
+        self.table.itemSelectionChanged.connect(self.show_suggestions)
+
+    def show_suggestions(self):
+        """Buttons that mend the selected problem."""
+        from ..app import suggestions
+
+        while self.suggest_row.count():
+            item = self.suggest_row.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        line = self.table.currentRow()
+        ordered = list(reversed(self._issues))
+        found = suggestions.fixes(ordered[line].code) if 0 <= line < len(ordered) else []
+        for label, key in found:
+            run = self._fixes.get(key)
+            if run is None:
+                continue
+            button = QPushButton(tr(label))
+            button.setObjectName("fix_" + key)
+            button.clicked.connect(lambda _checked=False, go=run: go())
+            self.suggest_row.addWidget(button)
+        self.suggest_box.setVisible(self.suggest_row.count() > 0)
 
     def render(self, state):
         if state.issues == self._issues:
@@ -241,6 +269,7 @@ class IssuesTab(QWidget):
         self._issues = state.issues
         _fill(self.table, [(i.severity.value, i.message, i.suggested_action, i.code)
                            for i in reversed(state.issues)])
+        self.show_suggestions()
 
     def show_history(self):
         self.history_dialog = HistoryDialog(self._controller.history(), self)

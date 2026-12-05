@@ -265,7 +265,7 @@ class LinkTab(QWidget):
                         + tr("These changes are applied first, then changes sync automatically. Continue?"))
             if QMessageBox.question(self, tr("Go live"), question) != QMessageBox.Yes:
                 return
-        self._controller.set_live(True, self.direction.currentData())
+        self._controller.set_live(True, self.direction.currentData(), not plan.is_empty)
 
     def _change_direction(self):
         if self._controller.state.link is LinkStatus.LIVE:

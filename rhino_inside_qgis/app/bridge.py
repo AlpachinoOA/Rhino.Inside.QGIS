@@ -8,6 +8,7 @@ import json
 import logging
 
 from ..core import compact
+from . import suggestions
 from ..core.session import ConfirmationRequired
 from ..core.schema import PROPERTIES
 from ..core.types import TYPES
@@ -28,7 +29,9 @@ def state_data(state) -> dict:
         "direction": state.live_direction, "selectionSync": state.selection_sync,
         "conflicts": [text for _, text in state.conflicts],
         "issues": [{"severity": i.severity.value, "code": i.code, "message": i.message,
-                    "action": i.suggested_action, "uuid": i.uuid or ""} for i in state.issues[-100:]],
+                    "action": i.suggested_action, "uuid": i.uuid or "",
+                    "fixes": [{"label": label, "key": key} for label, key in suggestions.fixes(i.code)]}
+                   for i in state.issues[-100:]],
     }
 
 
@@ -102,8 +105,8 @@ class Bridge:
     def _cmd_pull(self, confirmed=False):
         return self._outcome(self._controller.pull(confirmed))
 
-    def _cmd_live(self, on, direction=""):
-        return self._outcome(self._controller.set_live(on, direction))
+    def _cmd_live(self, on, direction="", confirmed=False):
+        return self._outcome(self._controller.set_live(on, direction, bool(confirmed)))
 
     def _cmd_selection_sync(self, on):
         self._controller.set_selection_sync(bool(on))

@@ -116,6 +116,11 @@ class Controller:
     def clear_issues(self) -> None:
         self._set(issues=())
 
+    def dismiss_issues(self, codes) -> None:
+        """Removes the problems with these codes from the list. Nothing else changes."""
+        codes = set(codes)
+        self._set(issues=tuple(i for i in self._state.issues if i.code not in codes))
+
     def start_rhino(self) -> bool:
         if not self._state.can_start:
             return self._state.is_running
@@ -514,6 +519,17 @@ class Controller:
         self._remember("layers changed")
         self._set(link_summary=summary)
 
+    def _pictures_follow(self):
+        if self._link is None or not hasattr(self._link, "sync_scope"):
+            return
+        try:
+            from .. import pictures
+
+            if pictures.changed():
+                pictures.refresh(self._link)
+        except Exception:
+            log.debug("Pictures were not followed", exc_info=True)
+
     def _show_pictures(self):
         """Rhino's pictures appear in QGIS with their image, in the right place. Never a reason to fail a sync."""
         if self._link is None or not hasattr(self._link, "sync_scope"):
@@ -723,6 +739,9 @@ class Controller:
             if now - self._checked_file_at >= 1.0:
                 self._checked_file_at = now
                 self._check_saved_as()
+            if now - getattr(self, "_pictures_at", 0.0) >= 1.0:   # a picture changed in Rhino is changed in QGIS too
+                self._pictures_at = now
+                self._pictures_follow()
         if self._transferring or self._live is None or not self._live.running:
             return  # a progress window runs the event loop: never sync inside a sync
         try:

@@ -212,6 +212,55 @@ class LayersTab(QWidget):
             self.refresh()
 
 
+class SolveDialog(QDialog):
+    """The problems, one row per kind, each with what can be done about it (app/suggestions.py)."""
+
+    def __init__(self, controller, issues, fixes, parent=None):
+        super().__init__(parent)
+        from ..app import suggestions
+
+        self.setWindowTitle(tr("Solve problems"))
+        self.setObjectName("solveDialog")
+        layout = QVBoxLayout(self)
+        groups = {}
+        for issue in issues:
+            groups.setdefault(issue.code, []).append(issue)
+        shown = 0
+        for code, found in groups.items():
+            options = [(label, key) for label, key in suggestions.fixes(code) if key == "dismiss" or key in fixes]
+            if not options:
+                continue
+            shown += 1
+            box = QGroupBox(f"{found[-1].severity.value}: {found[-1].message}" + (f"  (×{len(found)})" if len(found) > 1 else ""))
+            row = QVBoxLayout(box)
+            if found[-1].suggested_action:
+                note = QLabel(found[-1].suggested_action)
+                note.setWordWrap(True)
+                row.addWidget(note)
+            buttons = QHBoxLayout()
+            for label, key in options:
+                button = QPushButton(tr(label))
+                button.setObjectName("solve_" + key)
+                if key == "dismiss":
+                    button.clicked.connect(lambda _c=False, c=code, b=box: self._dismiss(controller, c, b))
+                else:
+                    button.clicked.connect(lambda _c=False, go=fixes[key]: (self.close(), go()))
+                buttons.addWidget(button)
+            row.addLayout(buttons)
+            layout.addWidget(box)
+        self.empty = QLabel(tr("Nothing here can be mended with a button. Select a problem to read what to do."))
+        self.empty.setVisible(shown == 0)
+        layout.addWidget(self.empty)
+        close = QPushButton(tr("Close"))
+        close.clicked.connect(self.close)
+        layout.addWidget(close)
+        self.resize(560, 120 + 110 * shown)
+
+    def _dismiss(self, controller, code, box):
+        controller.dismiss_issues({code})
+        box.setVisible(False)
+
+
 class IssuesTab(QWidget):
     def __init__(self, controller, export_diagnostics, show_in, fixes=None):
         """``show_in(side, uuid)`` selects and zooms in "qgis" or "rhino". ``fixes`` maps a suggestion key
@@ -230,7 +279,8 @@ class IssuesTab(QWidget):
                  ("showInRhino", tr("Show in Rhino"), lambda: self.show_selected("rhino")),
                  ("copyIssues", tr("Copy all"), self.copy), ("clearIssues", tr("Clear"), controller.clear_issues),
                  ("diagnostics", tr("Export diagnostics…"), self.ask_export),
-                 ("history", tr("Sync history…"), self.show_history))
+                 ("history", tr("Sync history…"), self.show_history),
+                 ("solve", tr("Solve…"), self.solve))
         self.buttons = {}
         for index, (name, text, slot) in enumerate(specs):
             self.buttons[name] = _button(name, text, slot)
@@ -241,6 +291,11 @@ class IssuesTab(QWidget):
         self.suggest_box.setVisible(False)
         layout.addWidget(self.suggest_box)
         self.table.itemSelectionChanged.connect(self.show_suggestions)
+
+    def solve(self):
+        """One window with every kind of problem and the buttons that mend it."""
+        self.solve_dialog = SolveDialog(self._controller, self._issues, self._fixes, self)
+        self.solve_dialog.show()
 
     def show_suggestions(self):
         """Buttons that mend the selected problem."""

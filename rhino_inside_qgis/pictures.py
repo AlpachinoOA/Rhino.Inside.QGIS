@@ -16,8 +16,7 @@ log = logging.getLogger(__name__)
 GROUP = "Rhino pictures"
 
 
-def _entry():
-    """The plug-in's plain-typed door, or None when the plug-in is not loaded in this Rhino."""
+def _find():
     import System
 
     for assembly in System.AppDomain.CurrentDomain.GetAssemblies():
@@ -25,6 +24,38 @@ def _entry():
             kind = assembly.GetType("RhinoQgis.GhEntry")
             return kind.GetMethod("PicturesForLink") if kind is not None else None
     return None
+
+
+def _entry():
+    """The plug-in's plain-typed door. The plug-in is loaded first when Rhino has not done it yet; None when it cannot be."""
+    found = _find()
+    if found is not None:
+        return found
+    try:
+        import Rhino
+        from System import Guid
+
+        from .rhino_panel_host import PLUGIN_GUID
+
+        Rhino.PlugIns.PlugIn.LoadPlugIn(Guid(PLUGIN_GUID))
+    except Exception:
+        log.debug("The Rhino plug-in could not be loaded for pictures", exc_info=True)
+        return None
+    return _find()
+
+
+def changed():
+    """True once after a picture in Rhino was added, changed, moved, turned, scaled or deleted (and at first)."""
+    try:
+        import System
+
+        for assembly in System.AppDomain.CurrentDomain.GetAssemblies():
+            if assembly.GetName().Name == "RhinoQgis.Rhino":
+                return bool(assembly.GetType("RhinoQgis.GhEntry").GetMethod("PicturesDirty").Invoke(None, None))
+        _entry()   # loads the plug-in; the next look sees it
+        return True
+    except Exception:
+        return False
 
 
 def refresh(link):
@@ -63,7 +94,13 @@ def _show(files):
         key = os.path.normcase(os.path.abspath(file))
         layer = known.get(key)
         if layer is not None:
-            layer.reload()
+            try:   # reload() keeps the old extent for a picture that moved or changed size; the source is read again instead
+                from qgis.core import QgsDataProvider
+
+                layer.setDataSource(file, layer.name(), "gdal", QgsDataProvider.ProviderOptions())
+            except Exception:
+                layer.reload()
+            layer.triggerRepaint()
             continue
         raster = QgsRasterLayer(file, os.path.splitext(os.path.basename(file))[0])
         if not raster.isValid():

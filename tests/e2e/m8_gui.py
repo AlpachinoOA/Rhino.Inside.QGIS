@@ -183,6 +183,16 @@ def issues_and_diagnostics():
     expect([f["name"] for f in link().qgis.layers["trees"].selectedFeatures()] == ["t3"])
     tab.copy()
     expect("W_TEST" in QApplication.clipboard().text())
+    # Solve: one window with buttons for what can be mended; a dismissable note can be removed from there
+    control().report(Issue(Severity.WARNING, "W_FAR_FROM_ORIGIN", "an object is 500 km from 0,0", "use Place model on map"))
+    tab.solve()
+    window = tab.solve_dialog
+    from qgis.PyQt.QtWidgets import QPushButton
+    names = sorted(b.objectName() for b in window.findChildren(QPushButton))
+    expect("solve_place_model" in names and "solve_dismiss" in names, str(names))
+    window.findChild(QPushButton, "solve_dismiss").click()
+    expect(not [i for i in control().state.issues if i.code == "W_FAR_FROM_ORIGIN"], "the dismissed problem is still listed")
+    window.close()
     path = os.path.join(WORK, "diagnostics.zip")
     plugin().export_diagnostics(path)
     with zipfile.ZipFile(path) as archive:

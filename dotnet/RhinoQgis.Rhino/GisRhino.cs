@@ -280,27 +280,64 @@ namespace RhinoQgis
                 { report.Notes.Add($"Picture '{name}' was left out: it is tilted, and a map picture must lie level."); continue; }
                 try
                 {
-                    int width, height; byte[] rgba;
-                    using (var bitmap = new System.Drawing.Bitmap(file))
-                    {
-                        width = bitmap.Width; height = bitmap.Height;
-                        var data = bitmap.LockBits(new System.Drawing.Rectangle(0, 0, width, height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                        try
-                        {
-                            var bgra = new byte[Math.Abs(data.Stride) * height];
-                            System.Runtime.InteropServices.Marshal.Copy(data.Scan0, bgra, 0, bgra.Length);
-                            rgba = new byte[width * height * 4];
-                            for (var row = 0; row < height; row++)
-                                for (var col = 0; col < width; col++)
-                                {
-                                    var from = row * data.Stride + col * 4; var to = (row * width + col) * 4;
-                                    rgba[to] = bgra[from + 2]; rgba[to + 1] = bgra[from + 1]; rgba[to + 2] = bgra[from]; rgba[to + 3] = bgra[from + 3];
-                                }
-                        }
-                        finally { bitmap.UnlockBits(data); }
-                    }
                     double[] Map(Point3d p) { var q = new[] { p.X, p.Y, p.Z }; placement.ToMap(q); return q; }
                     double[] a = Map(topLeft), b = Map(topRight), c = Map(bottomLeft);
+                    int width, height; byte[] rgba;
+                    // in a live link a turned picture is resampled onto the north-up grid (transparent corners): every map program draws that
+                    // one the same way, while a rotated GeoTIFF is drawn badly by some. Its place stays exact.
+                    var turned = Math.Abs(b[1] - a[1]) > 1e-9 * (Math.Abs(b[0] - a[0]) + 1) || Math.Abs(c[0] - a[0]) > 1e-9 * (Math.Abs(c[1] - a[1]) + 1);
+                    double[] outTop = { a[0], a[1] }, outAcross = null!, outDown = null!;
+                    using (var bitmap = new System.Drawing.Bitmap(file))
+                    {
+                        var source = bitmap;
+                        System.Drawing.Bitmap? warped = null;
+                        if (stable && turned)
+                        {
+                            double d(double[] p, double[] q) => Math.Sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]));
+                            var corners = new[] { a, b, c, new[] { b[0] + c[0] - a[0], b[1] + c[1] - a[1] } };
+                            double minX = corners.Min(q => q[0]), maxX = corners.Max(q => q[0]), minY = corners.Min(q => q[1]), maxY = corners.Max(q => q[1]);
+                            var pixel = Math.Min(d(a, b) / bitmap.Width, d(a, c) / bitmap.Height);      // the picture's own resolution
+                            pixel = Math.Max(pixel, Math.Max(maxX - minX, maxY - minY) / 4096.0);       // never more than 4096 pixels a side
+                            var ow = Math.Max(1, (int)Math.Ceiling((maxX - minX) / pixel)); var oh = Math.Max(1, (int)Math.Ceiling((maxY - minY) / pixel));
+                            warped = new System.Drawing.Bitmap(ow, oh, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                            using (var g = System.Drawing.Graphics.FromImage(warped))
+                            {
+                                g.Clear(System.Drawing.Color.Transparent);
+                                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                                g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                                float w = bitmap.Width, h = bitmap.Height;
+                                g.Transform = new System.Drawing.Drawing2D.Matrix(
+                                    (float)((b[0] - a[0]) / (w * pixel)), (float)(-(b[1] - a[1]) / (w * pixel)),
+                                    (float)((c[0] - a[0]) / (h * pixel)), (float)(-(c[1] - a[1]) / (h * pixel)),
+                                    (float)((a[0] - minX) / pixel), (float)((maxY - a[1]) / pixel));
+                                g.DrawImage(bitmap, new System.Drawing.RectangleF(0, 0, w, h));
+                            }
+                            source = warped;
+                            outTop = new[] { minX, maxY }; outAcross = new[] { pixel, 0.0 }; outDown = new[] { 0.0, -pixel };
+                        }
+                        try
+                        {
+                            width = source.Width; height = source.Height;
+                            var data = source.LockBits(new System.Drawing.Rectangle(0, 0, width, height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                            try
+                            {
+                                var bgra = new byte[Math.Abs(data.Stride) * height];
+                                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, bgra, 0, bgra.Length);
+                                rgba = new byte[width * height * 4];
+                                for (var row = 0; row < height; row++)
+                                    for (var col = 0; col < width; col++)
+                                    {
+                                        var from = row * data.Stride + col * 4; var to = (row * width + col) * 4;
+                                        rgba[to] = bgra[from + 2]; rgba[to + 1] = bgra[from + 1]; rgba[to + 2] = bgra[from]; rgba[to + 3] = bgra[from + 3];
+                                    }
+                            }
+                            finally { source.UnlockBits(data); }
+                        }
+                        finally { warped?.Dispose(); }
+                    }
+                    outAcross ??= new[] { (b[0] - a[0]) / width, (b[1] - a[1]) / width };
+                    outDown ??= new[] { (c[0] - a[0]) / height, (c[1] - a[1]) / height };
                     // a link keeps one file per picture, named by its id, and writes it again only when the picture, its image or the placement changed
                     var target = stable ? System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + "_" + obj.Id.ToString("N").Substring(0, 8) + ".tif")
                                         : System.IO.Path.Combine(folder, stem + "_" + SafeName(name) + ".tif");
@@ -308,7 +345,7 @@ namespace RhinoQgis
                     var signature = string.Join("|", new[] { a[0], a[1], b[0], b[1], c[0], c[1], width, height }.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))
                         + "|" + file + "|" + System.IO.File.GetLastWriteTimeUtc(file).Ticks + "|" + model.Text;
                     if (stable && System.IO.File.Exists(target) && Written.TryGetValue(target, out var before) && before == signature) { report.Files.Add(target); continue; }
-                    GeoTiff.Write(target, width, height, rgba, new[] { a[0], a[1] }, new[] { (b[0] - a[0]) / width, (b[1] - a[1]) / width }, new[] { (c[0] - a[0]) / height, (c[1] - a[1]) / height }, model);
+                    GeoTiff.Write(target, width, height, rgba, outTop, outAcross, outDown, model);
                     Written[target] = signature;
                     report.Files.Add(target);
                     report.Objects++;

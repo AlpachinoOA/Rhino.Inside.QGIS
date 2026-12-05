@@ -147,6 +147,9 @@ class Bridge:
     def _cmd_clear_issues(self):
         self._controller.clear_issues()
 
+    def _cmd_dismiss_issues(self, codes):
+        self._controller.dismiss_issues(codes)
+
     def _cmd_diagnostics(self, path):
         self._host.diagnostics(path)
 

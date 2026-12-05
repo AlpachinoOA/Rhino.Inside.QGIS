@@ -168,11 +168,70 @@ def pictures_show_with_their_image_in_the_exact_place():
            "a second sync must not add the picture again")
     origin = link().settings.origin
     dataset = gdal.Open(files[0])
-    top_left = (origin[0] + low[0] + up.X, origin[1] + low[1] + up.Y)
-    wanted = (top_left[0], across.X / 4, up.X * -1 / 3, top_left[1], across.Y / 4, up.Y * -1 / 3)
-    error = max(abs(g - w) for g, w in zip(dataset.GetGeoTransform(), wanted))
-    expect(error < 1e-9, f"the picture is {error} m off")
+    # a turned picture is written on the north-up grid (every map program draws that the same way), exactly covering the picture
+    corners = [(origin[0] + low[0] + dx, origin[1] + low[1] + dy) for dx, dy in (
+        (0, 0), (across.X, across.Y), (up.X, up.Y), (across.X + up.X, across.Y + up.Y))]
+    west, east = min(c[0] for c in corners), max(c[0] for c in corners)
+    south, north = min(c[1] for c in corners), max(c[1] for c in corners)
+    gt = dataset.GetGeoTransform()
+    expect(gt[2] == 0 and gt[4] == 0 and gt[5] < 0 and gt[1] > 0, f"not north-up: {gt}")
+    error = max(abs(gt[0] - west), abs(gt[3] - north))
+    expect(error < 1e-9, f"the picture is {error} m off: {gt}")
+    expect(gt[0] + gt[1] * dataset.RasterXSize >= east - 1e-9 and gt[3] + gt[5] * dataset.RasterYSize <= south + 1e-9
+           and gt[1] * dataset.RasterXSize - (east - west) < 2 * gt[1], "the raster does not cover the picture exactly")
+    middle = (origin[0] + low[0] + (across.X + up.X) / 2, origin[1] + low[1] + (across.Y + up.Y) / 2)
+    col, row = int((middle[0] - gt[0]) / gt[1]), int((gt[3] - middle[1]) / -gt[5])
+    centre = [int(dataset.GetRasterBand(k + 1).ReadAsArray(col, row, 1, 1)[0][0]) for k in range(4)]
+    expect(all(abs(c - w) <= 20 for c, w in zip(centre[:3], (200, 50, 20))) and centre[3] == 255, f"the middle of the picture is {centre}")   # smoothing may shift a tiny test image a little
+    corner = int(dataset.GetRasterBand(4).ReadAsArray(0, 0, 1, 1)[0][0])
+    expect(corner == 0, "the empty corner of a turned picture must be transparent")
     return {"position error (m)": error}
+
+
+def a_picture_that_is_moved_turned_or_scaled_follows_in_qgis_live():
+    import time
+    import Rhino.Geometry as rg
+    from qgis.core import QgsProject, QgsRasterLayer
+    from rhino_inside_qgis.rhino_adapter.side import active_document
+
+    document = active_document()
+    made = next(o for o in document.Objects if o.IsPictureFrame and not o.Attributes.GetUserString("rq_raster"))
+
+    def shown():
+        layers = [l for l in QgsProject.instance().mapLayers().values() if isinstance(l, QgsRasterLayer) and l.source().lower().endswith(".tif")]
+        expect(layers, "no picture in QGIS")
+        newest = max(layers, key=lambda l: os.path.getmtime(l.source()))
+        shown.pixel = max(newest.rasterUnitsPerPixelX(), newest.rasterUnitsPerPixelY())
+        return newest.extent()
+
+    def wanted():
+        box = document.Objects.FindId(made.Id).Geometry.GetBoundingBox(True)
+        origin = link().settings.origin
+        return (box.Min.X + origin[0], box.Min.Y + origin[1], box.Max.X + origin[0], box.Max.Y + origin[1])
+
+    def follows(what):
+        end = time.time() + 8
+        while time.time() < end:
+            wait(0.25)
+            got, want = shown(), wanted()
+            if max(abs(got.xMinimum() - want[0]), abs(got.yMinimum() - want[1]),
+                   abs(got.xMaximum() - want[2]), abs(got.yMaximum() - want[3])) < 2 * shown.pixel:   # the picture is written on whole pixels, so at most two of them
+                return
+        from rhino_inside_qgis import pictures
+        c = control()
+        info = (getattr(c, "_pictures_at", None), c._transferring, c._link is not None, pictures.changed())
+        pictures.refresh(link())
+        info += (shown().toString(),)
+        raise AssertionError(f"{info} {what}: QGIS shows {shown().toString()} but Rhino has {wanted()}")
+
+    follows("start")
+    centre = document.Objects.FindId(made.Id).Geometry.GetBoundingBox(True).Center
+    for label, change in (("moved", rg.Transform.Translation(40, -25, 0)),
+                          ("turned", rg.Transform.Rotation(0.6, rg.Vector3d.ZAxis, centre)),
+                          ("scaled along one axis", rg.Transform.Scale(rg.Plane(centre, rg.Vector3d.XAxis, rg.Vector3d.YAxis), 1.8, 0.5, 1.0))):
+        expect(document.Objects.Transform(made.Id, change, True) != __import__("System").Guid.Empty, label)
+        follows(label)
+    return {"checked": "moved, turned, scaled"}
 
 
 def a_qgis_raster_comes_to_rhino_and_does_not_bounce_back():
@@ -395,7 +454,7 @@ def install():
 
 run([install, suggestions_when_the_project_is_in_degrees, typing_a_coordinate_system_gives_suggestions,
      one_click_links_the_models_own_layers, pictures_show_with_their_image_in_the_exact_place,
-     a_qgis_raster_comes_to_rhino_and_does_not_bounce_back,
+     a_picture_that_is_moved_turned_or_scaled_follows_in_qgis_live, a_qgis_raster_comes_to_rhino_and_does_not_bounce_back,
      drawing_on_your_own_layer_keeps_syncing_live, a_saved_model_gets_a_file_name_and_go_live_works,
      a_model_in_map_coordinates_stays_where_it_is, mistakes_are_explained_and_change_nothing,
      an_empty_model_gets_drawing_layers, the_panel_offers_it_and_the_window_returns_the_choices])

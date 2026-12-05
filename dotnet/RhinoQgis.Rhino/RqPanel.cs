@@ -387,7 +387,49 @@ namespace RhinoQgis
                 case "push": Actions.Transfer("push"); break;
                 case "pull": Actions.Transfer("pull"); break;
                 case "use_file": Actions.Run("use_this_file"); break;
+                case "place_model": ShowPage(PlaceTab); break;
             }
+        }
+
+        /// <summary>One window with every kind of problem and the buttons that mend it (the same list as the QGIS dock).</summary>
+        private void Solve()
+        {
+            var dialog = new Dialog { Title = "Solve problems", Resizable = true, ClientSize = new Size(520, 420), BackgroundColor = Skin.Bg, Padding = new Padding(12) };
+            var stack = new StackLayout { Orientation = Orientation.Vertical, Spacing = 8, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var shown = 0;
+            foreach (var group in _issueRows.GroupBy(i => Reply.TextOf(i, "code")))
+            {
+                var last = group.Last();
+                if (!last.TryGetProperty("fixes", out var fixes) || fixes.GetArrayLength() == 0) continue;
+                shown++;
+                var code = group.Key;
+                var count = group.Count();
+                var card = new StackLayout { Orientation = Orientation.Vertical, Spacing = 4, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                card.Items.Add(Skin.Header(Reply.TextOf(last, "severity") + (count > 1 ? $" (\u00d7{count})" : "")));
+                card.Items.Add(Skin.Note(Reply.TextOf(last, "message") + "@N" + Reply.TextOf(last, "action")));
+                var row = new StackLayout { Orientation = Orientation.Horizontal, Spacing = 6 };
+                foreach (var fix in fixes.EnumerateArray())
+                {
+                    var key = Reply.TextOf(fix, "key");
+                    var button = Button(Reply.TextOf(fix, "label"), () =>
+                    {
+                        if (key == "dismiss") { Bridge.Call("dismiss_issues", new { codes = new[] { code } }); card.Visible = false; }
+                        else { dialog.Close(); RunFix(key); }
+                    });
+                    row.Items.Add(button);
+                }
+                card.Items.Add(row);
+                stack.Items.Add(card);
+            }
+            if (shown == 0) stack.Items.Add(Skin.Note("Nothing here can be mended with a button. Select a problem to read what to do."));
+            var close = new FlatBtn("Close");
+            close.Click += (s, e) => dialog.Close();
+            dialog.Content = new TableLayout
+            {
+                Spacing = new Size(0, 8),
+                Rows = { new TableRow(new Scrollable { Content = stack, Border = BorderType.None, ExpandContentWidth = true }) { ScaleHeight = true }, new TableRow(close) },
+            };
+            dialog.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow);
         }
 
         private Control ReviewPage()
@@ -408,6 +450,7 @@ namespace RhinoQgis
                     Button("Keep both", () => Resolve("both"))),
                 Skin.Header("Issues"), _issues, Card(_issueDetail),
                 _fixes,
+                Button("Solve…", Solve),
                 Skin.Side(Button("Clear", () => Actions.Run("clear_issues")),
                     Button("Export diagnostics…", Actions.ExportDiagnostics)));
         }

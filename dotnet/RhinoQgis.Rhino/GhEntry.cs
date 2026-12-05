@@ -37,6 +37,27 @@ namespace RhinoQgis
             return report.Files.Select(f => "file:" + f).Concat(report.Notes).ToList();
         }
 
+        private static bool _watching, _dirty = true;
+
+        /// <summary>True once after any picture was added, changed, moved, turned, scaled or deleted (and at first), so that a live link
+        /// writes pictures again only when it must.</summary>
+        public static bool PicturesDirty()
+        {
+            if (!_watching)
+            {
+                _watching = true;
+                void Mark(RhinoObject? o) { if (o != null && o.IsPictureFrame) _dirty = true; }
+                RhinoDoc.AddRhinoObject += (s, e) => Mark(e.TheObject);
+                RhinoDoc.DeleteRhinoObject += (s, e) => Mark(e.TheObject);
+                RhinoDoc.UndeleteRhinoObject += (s, e) => Mark(e.TheObject);
+                RhinoDoc.ModifyObjectAttributes += (s, e) => Mark(e.RhinoObject);
+                RhinoDoc.ReplaceRhinoObject += (s, e) => { Mark(e.OldRhinoObject); Mark(e.NewRhinoObject); };
+            }
+            var was = _dirty;
+            _dirty = false;
+            return was;
+        }
+
         /// <summary>For a live link: the document's pictures as GeoTIFF files in the folder (files prefixed "file:", then notes).</summary>
         public static List<string> PicturesForLink(string folder, string crs, double[] origin) =>
             GisRhino.WritePicturesForLink(RhinoDoc.ActiveDoc, folder, crs, origin);
